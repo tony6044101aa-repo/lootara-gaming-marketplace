@@ -1,0 +1,52 @@
+# Render Blueprint for LOOTARA (TanStack Start + Nitro node-server).
+#
+# 1. Push this repository to GitHub.
+# 2. In Render: New > Blueprint > select the repository.
+# 3. Fill the variables marked `sync: false` in the dashboard.
+# 4. Create the deploy. Render runs the build and starts the Node server.
+#
+# The build must receive the VITE_* variables because Vite inlines them into
+# the browser bundle. SUPABASE_SERVICE_ROLE_KEY and STRIPE_* are server-only:
+# never expose them to the browser or commit their values.
+services:
+  - type: web
+    name: lootara
+    runtime: node
+    plan: free
+    region: ohio
+    branch: main
+    autoDeploy: true
+    buildCommand: NODE_OPTIONS=--max-old-space-size=4096 npm install --include=dev --legacy-peer-deps && NODE_OPTIONS=--max-old-space-size=4096 npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.2
+      - key: NODE_ENV
+        value: production
+      - key: NITRO_PRESET
+        value: node-server
+      # Public site URL (used by scripts and Stripe webhook setup).
+      - key: APP_URL
+        sync: false
+      # Supabase (public values).
+      - key: SUPABASE_PROJECT_ID
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: VITE_SUPABASE_PROJECT_ID
+        sync: false
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      # Server-only Supabase key. Required for checkout, webhook and downloads.
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # Stripe server-only keys.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

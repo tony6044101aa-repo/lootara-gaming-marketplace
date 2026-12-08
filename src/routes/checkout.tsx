@@ -1,0 +1,439 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CreditCard,
+  Loader2,
+  Lock,
+  ShieldCheck,
+  ShoppingBag,
+  Zap,
+} from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
+
+import { EmptyState, LoadingBlock, PageHeader, StatusBadge } from "@/components/shared/ui-bits";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/auth";
+import { useCart } from "@/lib/cart";
+import { fetchOrderDetail } from "@/lib/catalog";
+import { db } from "@/lib/db";
+import { formatBRL } from "@/lib/format";
+import { createStripeCheckout, fulfillFreeOrder } from "@/lib/stripe.functions";
+
+type CheckoutSearch = { order?: string | undefined; cancelled?: boolean | undefined };
+
+export const Route = createFileRoute("/checkout")({
+  validateSearch: (search: Record<string, unknown>): CheckoutSearch => ({
+    order: typeof search["order"] === "string" ? search["order"] : undefined,
+    cancelled: search["cancelled"] === "1" || search["cancelled"] === true ? true : undefined,
+  }),
+  head: () => ({
+    meta: [
+      { title: "Checkout — LOOTARA" },
+      {
+        name: "description",
+        content: "Finalize sua compra com pagamento seguro e entrega automática.",
+      },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: CheckoutPage,
+});
+
+type PendingOrder = {
+  id: string;
+  order_number: string;
+  total_cents: number;
+  status: string;
+  order_items: { id: string; product_name: string; quantity: number; total_cents: number }[];
+};
+
+function CheckoutPage() {
+  const { order: orderId, cancelled } = Route.useSearch();
+  const { user, loading } = useAuth();
+  const cart = useCart();
+  const navigate = useNavigate();
+  const createCheckout = useServerFn(createStripeCheckout);
+  const fulfillFree = useServerFn(fulfillFreeOrder);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pendingOrder, setPendingOrder] = useState<PendingOrder | null>(null);
+  const [playerId, setPlayerId] = useState("");
+  const [server, setServer] = useState("");
+  const [region, setRegion] = useState("");
+
+  const resumeQuery = useQuery({
+    queryKey: ["checkout-order", orderId],
+    queryFn: () => fetchOrderDetail(orderId!),
+    enabled: Boolean(orderId && user),
+    retry: false,
+  });
+
+  const hasTopup = cart.items.some((item) => item.type === "topup");
+  const displayedOrder =
+    pendingOrder ?? (resumeQuery.data as PendingOrder | null | undefined) ?? null;
+
+  async function pay(order: PendingOrder) {
+    if (order.status === "delivered") {
+      navigate({ to: "/checkout/success", search: { order: order.id } });
+      return;
+    }
+    if (order.total_cents === 0) {
+      await fulfillFree({ data: { orderId: order.id } });
+      navigate({ to: "/checkout/success", search: { order: order.id } });
+      return;
+    }
+    const result = await createCheckout({
+      data: { orderId: order.id, origin: window.location.origin },
+    });
+    window.location.assign(result.url);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user) {
+      navigate({ to: "/login", search: { redirect: "/checkout" } });
+      return;
+    }
+    if (cart.items.length === 0) return;
+    if (hasTopup && (!playerId.trim() || !server.trim())) {
+      setError(
+        "Informe o ID do jogador e o servidor para concluir a recarga. Nunca pedimos sua senha.",
+      );
+      return;
+    }
+
+    setError(null);
+    setSubmitting(true);
+    try {
+      const { data: createdId, error: orderError } = await db.rpc("create_order", {
+        p_items: cart.items.map((item) => ({
+          product_id: item.productId,
+          quantity: item.quantity,
+        })),
+        p_metadata: hasTopup
+          ? { player_id: playerId.trim(), server: server.trim(), region: region.trim() || null }
+          : {},
+      });
+
+      if (orderError) throw new Error(orderError.message);
+      if (typeof createdId !== "string") throw new Error("O pedido não retornou um identificador.");
+
+      const { data: order, error: fetchError } = await db
+        .from("orders")
+        .select(
+          "id, order_number, total_cents, status, order_items(id, product_name, quantity, total_cents)",
+        )
+        .eq("id", createdId)
+        .maybeSingle();
+
+      if (fetchError) throw new Error(fetchError.message);
+      if (!order) throw new Error("Pedido criado, mas não foi possível carregá-lo.");
+
+      const created = order as PendingOrder;
+      setPendingOrder(created);
+      cart.clear();
+      toast.success(`Pedido ${created.order_number} criado`);
+      await pay(created);
+    } catch (checkoutError) {
+      const message =
+        checkoutError instanceof Error
+          ? checkoutError.message
+          : "Não foi possível iniciar o checkout.";
+      setError(
+        message.includes("product_unavailable")
+          ? "Um dos produtos saiu do ar. Remova-o do carrinho e tente novamente."
+          : message.includes("insufficient_stock")
+            ? "Estoque insuficiente para um dos produtos."
+            : message,
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-12">
+        <LoadingBlock label="Carregando checkout..." />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16">
+        <EmptyState
+          title="Entre para finalizar a compra"
+          description="Sua conta é necessária para emitir o pedido, liberar downloads e manter o histórico de compras."
+          icon={Lock}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button asChild>
+                <Link to="/login" search={{ redirect: "/checkout" }}>
+                  Entrar
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/register">Criar conta</Link>
+              </Button>
+            </div>
+          }
+        />
+      </div>
+    );
+  }
+
+  if (displayedOrder) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+        <PageHeader
+          eyebrow="Checkout"
+          title={`Pedido ${displayedOrder.order_number}`}
+          description="Retome o pagamento do pedido pendente. Nada é liberado antes da confirmação oficial do gateway."
+          actions={<StatusBadge status={displayedOrder.status} />}
+        />
+
+        {cancelled && (
+          <p className="mt-6 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
+            O pagamento anterior foi cancelado. Você pode tentar novamente quando quiser.
+          </p>
+        )}
+
+        <div className="mt-6 rounded-2xl border border-border bg-card p-6">
+          <ul className="space-y-3">
+            {displayedOrder.order_items?.map((item) => (
+              <li key={item.id} className="flex items-center justify-between gap-3 text-sm">
+                <span className="min-w-0">
+                  <span className="line-clamp-1 font-medium">{item.product_name}</span>
+                  <span className="text-xs text-muted-foreground">× {item.quantity}</span>
+                </span>
+                <span className="shrink-0 font-semibold">{formatBRL(item.total_cents)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
+            <span className="font-display text-base font-semibold">Total</span>
+            <span className="font-display text-2xl font-bold">
+              {formatBRL(displayedOrder.total_cents)}
+            </span>
+          </div>
+
+          <Button
+            size="lg"
+            className="mt-5 w-full"
+            disabled={submitting}
+            onClick={async () => {
+              setSubmitting(true);
+              setError(null);
+              try {
+                await pay(displayedOrder);
+              } catch (payError) {
+                setError(
+                  payError instanceof Error ? payError.message : "Falha ao iniciar o pagamento.",
+                );
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+          >
+            {submitting ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <CreditCard className="size-4" />
+            )}
+            {displayedOrder.total_cents === 0 ? "Liberar produto gratuito" : "Pagar com Stripe"}
+          </Button>
+          {error && <StripeError message={error} />}
+          <Button asChild variant="ghost" className="mt-2 w-full">
+            <Link to="/dashboard/orders">Ver meus pedidos</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (cart.items.length === 0) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16">
+        <EmptyState
+          title="Nada para finalizar"
+          description="Seu carrinho está vazio. Adicione produtos antes de abrir o checkout."
+          icon={ShoppingBag}
+          action={{ label: "Explorar marketplace", to: "/marketplace" }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <PageHeader
+        eyebrow="Checkout"
+        title="Finalizar compra"
+        description="Revise o pedido. O valor e a comissão são calculados no servidor a partir dos produtos publicados."
+      />
+
+      <form onSubmit={submit} className="mt-8 grid gap-6 lg:grid-cols-[1.3fr_0.7fr]">
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-border bg-card p-5">
+            <h2 className="font-display text-lg font-semibold">Itens do pedido</h2>
+            <ul className="mt-4 divide-y divide-border">
+              {cart.items.map((item) => (
+                <li
+                  key={item.productId}
+                  className="flex items-center justify-between gap-3 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="line-clamp-1 font-medium">{item.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatBRL(item.priceCents)} × {item.quantity}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-semibold">
+                    {formatBRL(item.priceCents * item.quantity)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {hasTopup && (
+            <div className="rounded-2xl border border-secondary/30 bg-secondary/5 p-5">
+              <h2 className="font-display text-lg font-semibold">Dados da recarga</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Informe apenas o necessário para entregar a recarga. Nunca solicitamos sua senha.
+              </p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1 block text-xs text-muted-foreground">ID do jogador *</span>
+                  <input
+                    required
+                    value={playerId}
+                    onChange={(event) => setPlayerId(event.target.value)}
+                    className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs text-muted-foreground">Servidor *</span>
+                  <input
+                    required
+                    value={server}
+                    onChange={(event) => setServer(event.target.value)}
+                    className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
+                  />
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="mb-1 block text-xs text-muted-foreground">
+                    Região (opcional)
+                  </span>
+                  <input
+                    value={region}
+                    onChange={(event) => setRegion(event.target.value)}
+                    className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-border bg-card p-5">
+            <h2 className="font-display text-lg font-semibold">Pagamento</h2>
+            <div className="mt-3 flex items-center gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3">
+              <CreditCard className="size-5 text-primary" />
+              <div>
+                <p className="text-sm font-semibold">Stripe Checkout</p>
+                <p className="text-xs text-muted-foreground">
+                  Cartão de crédito e métodos habilitados na sua conta Stripe.
+                </p>
+              </div>
+            </div>
+            <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
+              A confirmação é feita pelo webhook assinado do Stripe. Voltar ao site não libera o
+              produto: apenas o evento oficial de pagamento aprovado dispara a entrega automática.
+            </p>
+          </div>
+        </div>
+
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <div className="rounded-2xl border border-border bg-card p-6">
+            <h2 className="font-display text-lg font-semibold">Resumo</h2>
+            <dl className="mt-4 space-y-2.5 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Subtotal</dt>
+                <dd>{formatBRL(cart.subtotalCents)}</dd>
+              </div>
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <dt>Comissão LOOTARA (1,99%)</dt>
+                <dd>incluída</dd>
+              </div>
+              <div className="flex justify-between border-t border-border pt-3">
+                <dt className="font-display text-base font-semibold">Total</dt>
+                <dd className="font-display text-2xl font-bold">{formatBRL(cart.subtotalCents)}</dd>
+              </div>
+            </dl>
+
+            <Button type="submit" size="lg" className="mt-5 w-full" disabled={submitting}>
+              {submitting ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Lock className="size-4" />
+              )}
+              {submitting
+                ? "Criando pedido..."
+                : cart.subtotalCents === 0
+                  ? "Obter gratuitamente"
+                  : "Ir para o pagamento"}
+            </Button>
+
+            {error && <StripeError message={error} />}
+
+            <ul className="mt-4 space-y-2 text-[11px] text-muted-foreground">
+              <li className="flex items-center gap-2">
+                <ShieldCheck className="size-3.5 text-primary" /> Dados de cartão nunca passam pela
+                LOOTARA
+              </li>
+              <li className="flex items-center gap-2">
+                <Zap className="size-3.5 text-primary" /> Entrega automática após confirmação
+              </li>
+            </ul>
+          </div>
+        </aside>
+      </form>
+    </div>
+  );
+}
+
+function StripeError({ message }: { message: string }) {
+  const notConfigured = message.toLowerCase().includes("stripe ainda não está configurado");
+  if (!notConfigured) {
+    return (
+      <p className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        {message}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-100">
+      <p className="flex items-center gap-1.5 font-semibold">
+        <AlertTriangle className="size-3.5" /> Stripe ainda não configurado
+      </p>
+      <p className="mt-1 leading-relaxed text-amber-100/80">
+        O pedido foi criado e está salvo. Para concluir pagamentos, adicione as credenciais secretas
+        no backend:
+      </p>
+      <code className="mt-2 block rounded bg-background/60 px-2 py-1.5 text-[10px] text-foreground">
+        STRIPE_SECRET_KEY=sk_...
+        <br />
+        STRIPE_WEBHOOK_SECRET=whsec_...
+      </code>
+      <p className="mt-2 flex items-center gap-1 text-amber-100/70">
+        <ArrowRight className="size-3" /> Webhook: /api/stripe/webhook
+      </p>
+    </div>
+  );
+}
