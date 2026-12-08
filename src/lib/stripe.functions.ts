@@ -73,6 +73,11 @@ export const createStripeCheckout = createServerFn({ method: "POST" })
       customer_email: profile?.email ?? undefined,
       client_reference_id: order.id,
       metadata: { order_id: order.id, order_number: order.order_number },
+      // So a payment_intent.succeeded webhook can also be matched back to
+      // this order even if the Checkout Session event is delayed/missed.
+      payment_intent_data: {
+        metadata: { order_id: order.id, order_number: order.order_number },
+      },
       success_url: `${data.origin}/checkout/success?order=${order.id}`,
       cancel_url: `${data.origin}/checkout?order=${order.id}&cancelled=1`,
       line_items: items.map((item) => ({

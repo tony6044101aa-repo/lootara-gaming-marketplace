@@ -48,7 +48,19 @@ export const Route = createFileRoute("/api/stripe/webhook")({
         if (!relevant) return Response.json({ received: true });
 
         const object = event.data.object as StripeEventObject;
-        const orderId = object.metadata?.order_id;
+        let orderId = object.metadata?.order_id;
+
+        if (!orderId) {
+          // Fallback for payment_intent.succeeded events whose metadata was
+          // not propagated: match through the payments row created at checkout.
+          const { data: payment } = await admin
+            .from("payments")
+            .select("order_id")
+            .eq("provider_payment_id", object.id)
+            .maybeSingle();
+          orderId = payment?.order_id;
+        }
+
         if (!orderId) return Response.json({ received: true });
 
         const { data: existing } = await admin
@@ -84,7 +96,8 @@ export const Route = createFileRoute("/api/stripe/webhook")({
             paid_at: now,
             raw_event: event as unknown as Record<string, unknown>,
           })
-          .eq("provider_payment_id", object.id);
+          .eq("order_id", orderId)
+          .eq("status", "pending");
 
         await admin
           .from("orders")

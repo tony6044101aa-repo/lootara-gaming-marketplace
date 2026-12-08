@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, Clock, Copy, Download, KeyRound, Loader2, PackageCheck } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, LoadingBlock, StatusBadge } from "@/components/shared/ui-bits";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
-import { fetchOrderDetail } from "@/lib/catalog";
+import { fetchMyDownloads, fetchOrderDetail } from "@/lib/catalog";
+import { createDownloadUrl } from "@/lib/downloads.functions";
 import { formatBRL, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +35,8 @@ export const Route = createFileRoute("/checkout/success")({
 function CheckoutSuccessPage() {
   const { order: orderId } = Route.useSearch();
   const { user, loading } = useAuth();
+  const getDownloadUrl = useServerFn(createDownloadUrl);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const orderQuery = useQuery({
     queryKey: ["order-success", orderId],
@@ -42,6 +47,17 @@ function CheckoutSuccessPage() {
       const data = query.state.data as { status?: string } | null | undefined;
       return data && ["pending", "paid", "processing"].includes(data.status ?? "") ? 2500 : false;
     },
+  });
+
+  const downloadsQuery = useQuery({
+    queryKey: ["order-success-downloads", user?.id, orderId],
+    queryFn: () => fetchMyDownloads(user!.id),
+    enabled: Boolean(
+      user &&
+      orderId &&
+      (orderQuery.data as { status?: string } | null | undefined)?.status === "delivered",
+    ),
+    retry: false,
   });
 
   if (loading) {
@@ -119,6 +135,28 @@ function CheckoutSuccessPage() {
 
   const delivered = order.status === "delivered";
   const waiting = ["pending", "paid", "processing"].includes(order.status);
+  const waitingTooLong = waiting && Date.now() - new Date(order.created_at).getTime() > 120_000;
+  const orderItemIds = new Set((order.order_items ?? []).map((item) => item.id));
+  const downloadsForOrder = (
+    (downloadsQuery.data ?? []) as {
+      id: string;
+      order_item_id: string | null;
+      file_name: string;
+      expires_at: string | null;
+    }[]
+  ).filter((download) => download.order_item_id && orderItemIds.has(download.order_item_id));
+
+  async function handleDownload(downloadId: string) {
+    setDownloadingId(downloadId);
+    try {
+      const result = await getDownloadUrl({ data: { downloadId } });
+      window.location.assign(result.url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha ao gerar o download.");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
@@ -209,6 +247,50 @@ function CheckoutSuccessPage() {
             </li>
           ))}
         </ul>
+
+        {delivered && downloadsForOrder.length > 0 && (
+          <div className="mt-5 rounded-xl border border-primary/25 bg-primary/5 p-4">
+            <h3 className="flex items-center justify-center gap-2 text-center font-display text-sm font-semibold">
+              <Download className="size-4 text-primary" /> Arquivos liberados
+            </h3>
+            <div className="mt-3 space-y-2">
+              {downloadsForOrder.map((download) => (
+                <div
+                  key={download.id}
+                  className="flex flex-wrap items-center justify-center gap-3 rounded-lg border border-border bg-background px-3 py-2 text-center"
+                >
+                  <span className="min-w-0 flex-1 truncate text-left text-sm font-medium">
+                    {download.file_name}
+                  </span>
+                  <Button
+                    size="sm"
+                    onClick={() => handleDownload(download.id)}
+                    disabled={downloadingId === download.id}
+                  >
+                    {downloadingId === download.id ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Download className="size-3.5" />
+                    )}
+                    Baixar
+                  </Button>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-center text-[11px] text-muted-foreground">
+              O link é assinado e temporário. Você também encontra este arquivo na sua biblioteca.
+            </p>
+          </div>
+        )}
+
+        {waitingTooLong && (
+          <p className="mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-center text-xs leading-relaxed text-amber-200">
+            A confirmação está demorando mais que o normal. Se o pagamento já foi concluído na
+            Stripe, confira no painel do Render se `STRIPE_WEBHOOK_SECRET` e
+            `SUPABASE_SERVICE_ROLE_KEY` estão definidos e se o webhook aponta para{" "}
+            <code>/api/stripe/webhook</code> com <code>checkout.session.completed</code>.
+          </p>
+        )}
 
         <div className="mt-5 grid gap-2 sm:grid-cols-3">
           <Button asChild>
