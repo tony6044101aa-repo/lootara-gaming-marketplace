@@ -161,39 +161,10 @@ function HomePage() {
 
   return (
     <div>
-      <Hero products={products.slice(0, 3)} categories={categories.slice(0, 8)} />
+      <Hero />
 
       <div className="mx-auto max-w-7xl space-y-16 px-4 pb-20 pt-14 sm:px-6 lg:px-8">
         {error && <DbError error={error} />}
-
-        <section className="relative overflow-hidden rounded-3xl border border-primary/25 bg-[radial-gradient(circle_at_15%_20%,rgba(124,255,78,0.16),transparent_45%),radial-gradient(circle_at_85%_80%,rgba(77,141,255,0.15),transparent_50%)] bg-card p-6 sm:p-8">
-          <div className="flex flex-col items-center gap-5 text-center md:flex-row md:text-left">
-            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary/15 text-primary">
-              <Blocks className="size-7" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-primary">
-                Catálogo de Minecraft
-              </p>
-              <h2 className="mt-1 font-display text-2xl font-bold">Baixar mods de Minecraft</h2>
-              <p className="mx-auto mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground md:mx-0">
-                Busque mods, modpacks, resource packs e shaders por loader e versão do jogo, com
-                licença e autoria do criador preservadas.
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-2 md:justify-start">
-              <Button asChild>
-                <Link to="/mods">
-                  Explorar mods
-                  <ArrowRight className="ml-2 size-4" />
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link to="/marketplace">Marketplace</Link>
-              </Button>
-            </div>
-          </div>
-        </section>
 
         {categories.length > 0 && (
           <section>
@@ -429,123 +400,36 @@ function ProductSection({
   );
 }
 
-function Hero({
-  products,
-  categories,
-}: {
-  products: {
-    id: string;
-    name: string;
-    slug: string;
-    price_cents: number;
-    thumbnail_url: string | null;
-    rating: number;
-  }[];
-  categories: { id: string; name: string; slug: string; icon: string | null }[];
-}) {
+function Hero() {
   return (
     <section className="relative overflow-hidden border-b border-border">
       <div className="absolute inset-0 bg-grid opacity-40" />
       <div className="absolute -left-40 top-0 size-[520px] rounded-full bg-primary/10 blur-[130px]" />
       <div className="absolute -right-32 top-20 size-[460px] rounded-full bg-secondary/15 blur-[130px]" />
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:py-24 lg:px-8">
-        <div className="text-center lg:text-left">
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-primary">
-            <Sparkles className="size-3.5" />
-            Marketplace gamer premium
-          </div>
-          <h1 className="mt-5 font-display text-5xl font-bold leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
-            YOUR GAMING
-            <br />
-            <span className="text-gradient">UNIVERSE.</span>
-          </h1>
-          <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg lg:mx-0">
-            Mods, games, itens digitais e conteúdos exclusivos em um só lugar.
-          </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
-            <Button asChild size="lg" className="h-11 px-6 text-sm font-semibold">
-              <Link to="/marketplace">
-                EXPLORE MARKETPLACE
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-            <Button asChild size="lg" variant="outline" className="h-11 px-6 text-sm font-semibold">
-              <Link to="/seller">START SELLING</Link>
-            </Button>
-          </div>
+      <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 py-20 text-center sm:px-6 lg:py-28 lg:px-8">
+        <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-primary">
+          <Sparkles className="size-3.5" />
+          Marketplace gamer premium
         </div>
-
-        <div className="relative hidden min-h-[380px] lg:block">
-          <div className="absolute inset-0 rounded-[2rem] border border-border bg-card/40 backdrop-blur-sm" />
-          <div className="absolute left-6 right-6 top-6 flex items-center justify-between rounded-xl border border-border bg-background/70 px-4 py-3 backdrop-blur">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <span className="size-2 animate-pulse rounded-full bg-primary" />
-              Live marketplace
-            </div>
-            <span className="text-xs text-muted-foreground">{products.length} em destaque</span>
-          </div>
-
-          <div className="absolute inset-x-6 top-24 space-y-3">
-            {products.length > 0 ? (
-              products.map((product, index) => (
-                <Link
-                  key={product.id}
-                  to="/product/$slug"
-                  params={{ slug: product.slug }}
-                  className={`flex items-center gap-3 rounded-xl border border-border bg-background/80 p-3 backdrop-blur transition hover:border-primary/50 ${
-                    index === 1 ? "ml-8" : ""
-                  }`}
-                >
-                  <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-surface">
-                    {product.thumbnail_url ? (
-                      <img src={product.thumbnail_url} alt="" className="size-full object-cover" />
-                    ) : (
-                      <div className="grid size-full place-items-center text-primary/60">
-                        <Gamepad2 className="size-5" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{product.name}</p>
-                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                      <Star className="size-3 fill-amber-300 text-amber-300" />
-                      {Number(product.rating || 0).toFixed(1)}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-display text-sm font-bold text-primary">
-                    {formatBRL(product.price_cents)}
-                  </span>
-                </Link>
-              ))
-            ) : (
-              <div className="rounded-xl border border-dashed border-primary/30 bg-background/60 p-6 text-center backdrop-blur">
-                <Sparkles className="mx-auto size-7 text-primary" />
-                <p className="mt-3 font-display text-base font-semibold">Seja o primeiro criador</p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Publique seu primeiro produto e apareça aqui na vitrine da LOOTARA.
-                </p>
-                <Button asChild size="sm" className="mt-4">
-                  <Link to="/register">Criar conta</Link>
-                </Button>
-              </div>
-            )}
-          </div>
-
-          {categories.length > 0 && (
-            <div className="absolute inset-x-6 bottom-6 flex flex-wrap gap-1.5">
-              {categories.slice(0, 5).map((category) => (
-                <Link
-                  key={category.id}
-                  to="/marketplace"
-                  search={{ category: category.slug }}
-                  className="rounded-full border border-border bg-background/70 px-2.5 py-1 text-[10px] font-medium text-muted-foreground backdrop-blur transition hover:border-primary/50 hover:text-foreground"
-                >
-                  {category.name}
-                </Link>
-              ))}
-            </div>
-          )}
+        <h1 className="mt-5 font-display text-5xl font-bold leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
+          YOUR GAMING
+          <br />
+          <span className="text-gradient">UNIVERSE.</span>
+        </h1>
+        <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+          Mods, games, itens digitais e conteúdos exclusivos em um só lugar.
+        </p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Button asChild size="lg" className="h-11 px-6 text-sm font-semibold">
+            <Link to="/marketplace">
+              Explorar marketplace
+              <ArrowRight className="size-4" />
+            </Link>
+          </Button>
+          <Button asChild size="lg" variant="outline" className="h-11 px-6 text-sm font-semibold">
+            <Link to="/mods">Baixar mods</Link>
+          </Button>
         </div>
       </div>
     </section>
