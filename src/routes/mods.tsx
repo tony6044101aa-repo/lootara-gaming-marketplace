@@ -133,13 +133,13 @@ export const Route = createFileRoute("/mods")({
       {
         name: "description",
         content:
-          "Busque mods, modpacks, resource packs, shaders e plugins de Minecraft na API pública do Modrinth e baixe a versão compatível.",
+          "Busque mods, modpacks, resource packs, shaders e plugins de Minecraft e baixe a versão compatível com seu jogo.",
       },
       { property: "og:title", content: "Baixar mods de Minecraft — LOOTARA" },
       {
         property: "og:description",
         content:
-          "Catálogo externo do Modrinth integrado à LOOTARA, com filtros por loader e versão do jogo.",
+          "Catálogo de Minecraft integrado à LOOTARA, com filtros por loader e versão do jogo.",
       },
     ],
   }),
@@ -432,7 +432,7 @@ function ModsPage() {
         {!searchQuery.isLoading && !searchQuery.error && (
           <>
             <p className="mb-4 text-xs text-muted-foreground">
-              {new Intl.NumberFormat("pt-BR").format(totalHits)} resultado(s) no Modrinth
+              {new Intl.NumberFormat("pt-BR").format(totalHits)} resultado(s) encontrado(s)
               {search.loader ? ` · loader ${search.loader}` : ""}
               {search.version ? ` · Minecraft ${search.version}` : ""}
             </p>
@@ -601,7 +601,7 @@ function ModrinthCard({
               href={modrinthProjectUrl(hit.project_type, hit.slug)}
               target="_blank"
               rel="noreferrer"
-              aria-label={`Abrir ${hit.title} no Modrinth`}
+              aria-label={`Ver página de ${hit.title}`}
             >
               <ExternalLink className="size-4" />
             </a>
@@ -730,7 +730,7 @@ function ModrinthDetail({
         <div className="flex flex-wrap justify-center gap-2">
           <Button asChild size="sm">
             <a href={externalUrl} target="_blank" rel="noreferrer">
-              Abrir no Modrinth <ExternalLink className="ml-1.5 size-4" />
+              Ver projeto <ExternalLink className="ml-1.5 size-4" />
             </a>
           </Button>
           {project.source_url && (
