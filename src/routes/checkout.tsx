@@ -3,7 +3,6 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   AlertTriangle,
-  ArrowRight,
   CreditCard,
   Loader2,
   Lock,
@@ -22,6 +21,7 @@ import { fetchOrderDetail } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { formatBRL } from "@/lib/format";
 import { createStripeCheckout, fulfillFreeOrder } from "@/lib/stripe.functions";
+import { cn } from "@/lib/utils";
 
 type CheckoutSearch = { order?: string | undefined; cancelled?: boolean | undefined };
 
@@ -409,31 +409,22 @@ function CheckoutPage() {
 }
 
 function StripeError({ message }: { message: string }) {
-  const notConfigured = message.toLowerCase().includes("stripe ainda não está configurado");
-  if (!notConfigured) {
-    return (
-      <p className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-        {message}
-      </p>
-    );
-  }
+  const unavailable = message.toLowerCase().includes("pagamentos ainda não estão disponíveis");
   return (
-    <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-100">
-      <p className="flex items-center gap-1.5 font-semibold">
-        <AlertTriangle className="size-3.5" /> Stripe ainda não configurado
-      </p>
-      <p className="mt-1 leading-relaxed text-amber-100/80">
-        O pedido foi criado e está salvo. Para concluir pagamentos, adicione as credenciais secretas
-        no backend:
-      </p>
-      <code className="mt-2 block rounded bg-background/60 px-2 py-1.5 text-[10px] text-foreground">
-        STRIPE_SECRET_KEY=sk_...
-        <br />
-        STRIPE_WEBHOOK_SECRET=whsec_...
-      </code>
-      <p className="mt-2 flex items-center gap-1 text-amber-100/70">
-        <ArrowRight className="size-3" /> Webhook: /api/stripe/webhook
-      </p>
-    </div>
+    <p
+      className={cn(
+        "mt-3 rounded-lg border px-3 py-2 text-xs",
+        unavailable
+          ? "border-amber-400/30 bg-amber-400/10 text-amber-100"
+          : "border-destructive/30 bg-destructive/10 text-destructive",
+      )}
+    >
+      <span className="flex items-center justify-center gap-1.5 text-center">
+        <AlertTriangle className="size-3.5 shrink-0" />
+        {unavailable
+          ? "Pagamentos ainda não estão disponíveis no momento. Tente novamente em instantes."
+          : message}
+      </span>
+    </p>
   );
 }

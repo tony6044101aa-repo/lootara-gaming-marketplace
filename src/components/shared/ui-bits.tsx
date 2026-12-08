@@ -195,27 +195,18 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 export function DbError({ error }: { error: unknown }) {
-  const raw = error instanceof Error ? error.message : String(error);
-  const missingTable =
-    raw.includes("PGRST205") ||
-    raw.toLowerCase().includes("could not find the table") ||
-    raw.toLowerCase().includes("schema cache");
+  console.error("[LOOTARA] Falha ao carregar dados:", error);
 
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-5">
       <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" />
       <div>
         <p className="font-display text-sm font-semibold text-foreground">
-          {missingTable
-            ? "Banco de dados ainda não inicializado"
-            : "Não foi possível carregar os dados"}
+          Não foi possível carregar os dados
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
-          {missingTable
-            ? "A migração inicial do Supabase precisa ser aplicada antes de usar o marketplace. O restante da interface já está pronto."
-            : raw}
+          Tente novamente em instantes. Se o problema continuar, volte mais tarde.
         </p>
-        {!missingTable && <p className="mt-2 break-all text-xs text-muted-foreground/80">{raw}</p>}
       </div>
     </div>
   );

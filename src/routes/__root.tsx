@@ -47,29 +47,15 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
-  const message = error instanceof Error ? error.message : String(error);
-  const isConfigError = message.includes("Missing Supabase environment variable");
-
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           Esta página não carregou
         </h1>
-        {isConfigError ? (
-          <>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Configuração pendente no Render: defina <code>SUPABASE_URL</code>,{" "}
-              <code>SUPABASE_PUBLISHABLE_KEY</code>, <code>VITE_SUPABASE_URL</code> e{" "}
-              <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> e faça um novo deploy.
-            </p>
-            <p className="mt-3 break-all text-xs text-muted-foreground/80">{message}</p>
-          </>
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">
-            Algo deu errado por aqui. Você pode tentar de novo ou voltar para a home.
-          </p>
-        )}
+        <p className="mt-2 text-sm text-muted-foreground">
+          Algo deu errado por aqui. Tente novamente em instantes ou volte para a home.
+        </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {

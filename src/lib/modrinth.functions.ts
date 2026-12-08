@@ -216,13 +216,15 @@ async function modrinthFetch<T>(path: string, params?: URLSearchParams): Promise
       },
     });
   } catch {
-    throw new Error("Não foi possível alcançar a API do Modrinth. Tente novamente em instantes.");
+    throw new Error(
+      "Não foi possível carregar o catálogo no momento. Tente novamente em instantes.",
+    );
   }
   if (!response.ok) {
-    if (response.status === 404) throw new Error("Projeto do Modrinth não encontrado.");
+    if (response.status === 404) throw new Error("Conteúdo não encontrado.");
     if (response.status === 429)
-      throw new Error("Limite de requisições do Modrinth atingido. Aguarde um momento.");
-    throw new Error(`A API do Modrinth respondeu HTTP ${response.status}.`);
+      throw new Error("Muitas consultas no momento. Aguarde um pouco e tente novamente.");
+    throw new Error("Não foi possível carregar o catálogo no momento.");
   }
   return (await response.json()) as T;
 }

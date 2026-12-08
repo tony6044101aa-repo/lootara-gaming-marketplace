@@ -187,8 +187,8 @@ function CheckoutSuccessPage() {
         </h1>
         <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
           {delivered
-            ? "Pagamento confirmado pelo gateway e produtos liberados automaticamente. Seu acesso já está disponível na biblioteca."
-            : "Estamos aguardando o evento oficial do Stripe. Esta página atualiza sozinha assim que o pagamento for confirmado."}
+            ? "Pagamento confirmado e produto liberado automaticamente. Seu acesso já está disponível abaixo e na biblioteca."
+            : "Estamos aguardando a confirmação do pagamento. Esta página atualiza sozinha assim que ele for concluído."}
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
           <span className="font-mono">{order.order_number}</span>
@@ -285,10 +285,9 @@ function CheckoutSuccessPage() {
 
         {waitingTooLong && (
           <p className="mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-center text-xs leading-relaxed text-amber-200">
-            A confirmação está demorando mais que o normal. Se o pagamento já foi concluído na
-            Stripe, confira no painel do Render se `STRIPE_WEBHOOK_SECRET` e
-            `SUPABASE_SERVICE_ROLE_KEY` estão definidos e se o webhook aponta para{" "}
-            <code>/api/stripe/webhook</code> com <code>checkout.session.completed</code>.
+            A confirmação pode levar alguns minutos. Se você já concluiu o pagamento, aguarde um
+            pouco mais: assim que ele for confirmado, o arquivo será liberado automaticamente aqui e
+            na sua biblioteca.
           </p>
         )}
 

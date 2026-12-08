@@ -30,7 +30,7 @@ export const createStripeCheckout = createServerFn({ method: "POST" })
     const secretKey = process.env["STRIPE_SECRET_KEY"];
     if (!secretKey) {
       throw new Error(
-        "Stripe ainda não está configurado. Adicione STRIPE_SECRET_KEY e STRIPE_WEBHOOK_SECRET nas variáveis de ambiente.",
+        "Pagamentos ainda não estão disponíveis no momento. Tente novamente em instantes.",
       );
     }
 

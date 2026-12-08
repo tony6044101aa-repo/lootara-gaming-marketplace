@@ -932,8 +932,8 @@ function SalesSection({ sellerId, userId }: { sellerId: string; userId: string }
         </ul>
       )}
       <p className="mt-3 text-[11px] text-muted-foreground">
-        O valor do vendedor já considera a comissão fixa de 1,99%. Pagamentos confirmados pelo
-        gateway liberam o saldo.
+        O valor do vendedor já considera a comissão fixa de 1,99%. Pagamentos confirmados liberam o
+        valor líquido no seu saldo para saque.
       </p>
       <input type="hidden" value={userId} />
     </section>
@@ -1114,7 +1114,9 @@ function PayoutSection({ userId, available }: { userId: string; available: numbe
     setSubmitting(false);
     if (error) {
       toast.error(
-        error.message.includes("insufficient_balance") ? "Saldo insuficiente." : error.message,
+        error.message.includes("insufficient_balance")
+          ? "Saldo insuficiente."
+          : "Não foi possível solicitar o saque no momento. Tente novamente em instantes.",
       );
       return;
     }

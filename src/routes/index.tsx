@@ -145,12 +145,12 @@ function HomePage() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-primary">
-                Modrinth API integrada
+                Catálogo de Minecraft
               </p>
               <h2 className="mt-1 font-display text-2xl font-bold">Baixar mods de Minecraft</h2>
               <p className="mx-auto mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground md:mx-0">
-                Busque mods, modpacks, resource packs e shaders por loader e versão do jogo. O
-                download é direto do CDN oficial, com licença e autoria do criador preservadas.
+                Busque mods, modpacks, resource packs e shaders por loader e versão do jogo, com
+                licença e autoria do criador preservadas.
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-2 md:justify-start">

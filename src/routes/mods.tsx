@@ -278,17 +278,9 @@ function ModsPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <PageHeader
-        eyebrow="API do Modrinth"
+        eyebrow="Catálogo de Minecraft"
         title="Baixar mods de Minecraft"
-        description="Catálogo público e externo do Modrinth. Escolha o tipo, loader e versão do jogo; o download vai direto para o CDN oficial do projeto, com licença e autoria preservadas."
-        actions={
-          <Button asChild variant="outline">
-            <a href="https://docs.modrinth.com/api/" target="_blank" rel="noreferrer">
-              Documentação da API
-              <ExternalLink className="ml-2 size-4" />
-            </a>
-          </Button>
-        }
+        description="Escolha o tipo, loader e versão do jogo para baixar a versão compatível. Cada projeto mantém sua licença e autoria."
       />
 
       <div className="mt-6 space-y-4">
@@ -503,9 +495,9 @@ function ModsPage() {
       </div>
 
       <p className="mt-10 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />A LOOTARA não hospeda nem
-        altera esses arquivos. Busca, metadados e downloads são fornecidos pela API/CDN do Modrinth
-        e permanecem sob a licença de cada autor.
+        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+        Os arquivos são disponibilizados pelos próprios criadores e seguem a licença de cada
+        projeto.
       </p>
     </div>
   );
