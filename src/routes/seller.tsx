@@ -30,6 +30,7 @@ import {
   StatCard,
   StatusBadge,
 } from "@/components/shared/ui-bits";
+import { Dropzone } from "@/components/shared/dropzone";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
@@ -410,7 +411,7 @@ function SellerProductForm({
   const [stock, setStock] = useState("");
   const [requirements, setRequirements] = useState("");
   const [keys, setKeys] = useState("");
-  const [files, setFiles] = useState<FileList | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -540,7 +541,7 @@ function SellerProductForm({
       setStock("");
       setRequirements("");
       setKeys("");
-      setFiles(null);
+      setFiles([]);
       setOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["seller", "dashboard", userId] });
       await queryClient.invalidateQueries({ queryKey: ["marketplace"] });
@@ -701,28 +702,23 @@ function SellerProductForm({
             />
           </label>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="mb-1 block text-xs text-muted-foreground">Imagem de capa (URL)</span>
-              <div className="relative">
-                <ImagePlus className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  value={thumbnailUrl}
-                  onChange={(event) => setThumbnailUrl(event.target.value)}
-                  placeholder="https://..."
-                  className="h-10 w-full rounded-lg border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-primary/60"
-                />
-              </div>
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs text-muted-foreground">Ou envie uma imagem</span>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={(event) => setThumbnailFile(event.target.files?.[0] ?? null)}
-                className="h-10 w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs file:mr-2 file:rounded file:border-0 file:bg-primary/10 file:px-2 file:py-1 file:text-primary"
-              />
-            </label>
+          <div>
+            <span className="mb-1 block text-xs text-muted-foreground">Imagem de capa</span>
+            <Dropzone
+              files={thumbnailFile ? [thumbnailFile] : []}
+              onFiles={(next) => setThumbnailFile(next[0] ?? null)}
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              previewUrl={thumbnailUrl.trim() || null}
+              title="Solte a imagem aqui dentro"
+              hint="Arraste uma imagem ou clique para escolher"
+              className="aspect-[16/7] [&>div:first-child]:size-full"
+            />
+            <input
+              value={thumbnailUrl}
+              onChange={(event) => setThumbnailUrl(event.target.value)}
+              placeholder="ou cole uma URL de imagem (opcional)"
+              className="mt-2 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary/60"
+            />
           </div>
 
           <label className="block">
@@ -763,20 +759,24 @@ function SellerProductForm({
             />
           </label>
 
-          <label className="block">
+          <div>
             <span className="mb-1 block text-xs text-muted-foreground">
               Arquivos do produto (privados, liberados após a compra)
             </span>
-            <div className="flex items-center gap-2 rounded-lg border border-dashed border-border bg-surface px-3 py-3">
-              <FileUp className="size-4 text-muted-foreground" />
-              <input
-                type="file"
-                multiple
-                onChange={(event) => setFiles(event.target.files)}
-                className="w-full text-xs file:mr-2 file:rounded file:border-0 file:bg-primary/10 file:px-2 file:py-1 file:text-primary"
-              />
-            </div>
-          </label>
+            <Dropzone
+              files={files}
+              onFiles={setFiles}
+              multiple
+              title="Solte os arquivos aqui dentro"
+              hint="Arraste um ou mais arquivos, ou clique para escolher"
+              icon={<FileUp className="size-5" />}
+            />
+            {files.length > 0 && (
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {files.length} arquivo(s) serão liberados automaticamente após o pagamento.
+              </p>
+            )}
+          </div>
 
           {error && (
             <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -1029,32 +1029,67 @@ function StoreSettings({
     slug: string;
     description: string | null;
     logo_url: string | null;
+    banner_url: string | null;
   } | null;
 }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(store?.name ?? "");
   const [description, setDescription] = useState(store?.description ?? "");
   const [logoUrl, setLogoUrl] = useState(store?.logo_url ?? "");
+  const [bannerUrl, setBannerUrl] = useState(store?.banner_url ?? "");
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+
+  async function uploadStoreImage(file: File, kind: "logo" | "banner") {
+    const extension =
+      (file.name.split(".").pop() ?? "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+    const path = `${userId}/store/${kind}-${Date.now()}.${extension}`;
+    const { error: uploadError } = await supabase.storage
+      .from("product-images")
+      .upload(path, file, { upsert: false, contentType: file.type || "image/png" });
+    if (uploadError) throw uploadError;
+    const { data } = supabase.storage.from("product-images").getPublicUrl(path);
+    return data.publicUrl;
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
-    const { error } = await db
-      .from("seller_stores")
-      .update({
-        name: name.trim(),
-        description: description.trim() || null,
-        logo_url: logoUrl.trim() || null,
-      })
-      .eq("seller_id", sellerId);
-    setSaving(false);
-    if (error) {
-      toast.error(error.message);
-      return;
+    try {
+      const nextLogoUrl = logoFile
+        ? await uploadStoreImage(logoFile, "logo")
+        : logoUrl.trim() || null;
+      const nextBannerUrl = bannerFile
+        ? await uploadStoreImage(bannerFile, "banner")
+        : bannerUrl.trim() || null;
+
+      const { error } = await db
+        .from("seller_stores")
+        .update({
+          name: name.trim(),
+          description: description.trim() || null,
+          logo_url: nextLogoUrl,
+          banner_url: nextBannerUrl,
+        })
+        .eq("seller_id", sellerId);
+      if (error) throw error;
+
+      if (logoFile) {
+        setLogoUrl(nextLogoUrl ?? "");
+        setLogoFile(null);
+      }
+      if (bannerFile) {
+        setBannerUrl(nextBannerUrl ?? "");
+        setBannerFile(null);
+      }
+      toast.success("Loja atualizada");
+      await queryClient.invalidateQueries({ queryKey: ["seller", "dashboard", userId] });
+    } catch {
+      toast.error("Não foi possível salvar a loja no momento. Tente novamente em instantes.");
+    } finally {
+      setSaving(false);
     }
-    toast.success("Loja atualizada");
-    await queryClient.invalidateQueries({ queryKey: ["seller", "dashboard", userId] });
   }
 
   return (
@@ -1079,15 +1114,47 @@ function StoreSettings({
           className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary/60"
         />
       </label>
-      <label className="mt-3 block">
-        <span className="mb-1 block text-xs text-muted-foreground">Logo (URL)</span>
-        <input
-          value={logoUrl}
-          onChange={(event) => setLogoUrl(event.target.value)}
-          placeholder="https://..."
-          className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary/60"
-        />
-      </label>
+      <div className="mt-4 grid gap-4 sm:grid-cols-[220px_1fr]">
+        <div>
+          <span className="mb-1 block text-xs text-muted-foreground">Logo da loja</span>
+          <Dropzone
+            files={logoFile ? [logoFile] : []}
+            onFiles={(next) => setLogoFile(next[0] ?? null)}
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            previewUrl={logoUrl.trim() || null}
+            title="Solte a logo aqui"
+            hint="Arraste ou clique para escolher"
+            className="aspect-square [&>div:first-child]:size-full"
+          />
+          <input
+            value={logoUrl}
+            onChange={(event) => setLogoUrl(event.target.value)}
+            placeholder="ou cole uma URL (opcional)"
+            className="mt-2 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary/60"
+          />
+        </div>
+        <div>
+          <span className="mb-1 block text-xs text-muted-foreground">Banner da loja</span>
+          <Dropzone
+            files={bannerFile ? [bannerFile] : []}
+            onFiles={(next) => setBannerFile(next[0] ?? null)}
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            previewUrl={bannerUrl.trim() || null}
+            title="Solte o banner aqui"
+            hint="Arraste ou clique para escolher"
+            className="aspect-[16/9] [&>div:first-child]:size-full"
+          />
+          <input
+            value={bannerUrl}
+            onChange={(event) => setBannerUrl(event.target.value)}
+            placeholder="ou cole uma URL (opcional)"
+            className="mt-2 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary/60"
+          />
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            GIFs funcionam como banner animado na página pública da loja.
+          </p>
+        </div>
+      </div>
       <Button type="submit" className="mt-4 w-full" disabled={saving}>
         {saving ? <Loader2 className="size-4 animate-spin" /> : null}
         Salvar alterações

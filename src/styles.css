@@ -193,6 +193,17 @@
   .animate-pulse-slow {
     animation: pulseSlow 5s ease-in-out infinite;
   }
+
+  .store-banner-media {
+    animation: store-banner-pan 18s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .store-banner-media {
+    animation: none;
+  }
 }
 
 @keyframes float {
@@ -212,5 +223,14 @@
   }
   50% {
     opacity: 1;
+  }
+}
+
+@keyframes store-banner-pan {
+  from {
+    transform: scale(1.03) translateX(-1.25%);
+  }
+  to {
+    transform: scale(1.12) translateX(1.25%);
   }
 }

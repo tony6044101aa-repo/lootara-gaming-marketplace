@@ -119,9 +119,13 @@ function StorePage() {
       <section className="relative overflow-hidden border-b border-border">
         <div className="absolute inset-0">
           {store.banner_url ? (
-            <img src={store.banner_url} alt="" className="size-full object-cover opacity-40" />
+            <img
+              src={store.banner_url}
+              alt=""
+              className="store-banner-media size-full object-cover opacity-40"
+            />
           ) : (
-            <div className="size-full bg-[radial-gradient(circle_at_15%_20%,rgba(124,255,78,0.22),transparent_55%),radial-gradient(circle_at_85%_10%,rgba(77,141,255,0.22),transparent_50%),linear-gradient(180deg,rgba(9,11,16,0.2),rgba(9,11,16,0.95))]" />
+            <div className="animate-pulse-slow size-full bg-[radial-gradient(circle_at_15%_20%,rgba(124,255,78,0.22),transparent_55%),radial-gradient(circle_at_85%_10%,rgba(77,141,255,0.22),transparent_50%),linear-gradient(180deg,rgba(9,11,16,0.2),rgba(9,11,16,0.95))]" />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent" />
         </div>
