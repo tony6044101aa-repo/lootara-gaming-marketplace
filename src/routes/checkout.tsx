@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
 import { fetchOrderDetail } from "@/lib/catalog";
 import { db } from "@/lib/db";
+import { formatBpsPercent, PLATFORM_COMMISSION_BPS } from "@/lib/fees";
 import { formatBRL } from "@/lib/format";
 import { createStripeCheckout, fulfillFreeOrder } from "@/lib/stripe.functions";
 import { cn } from "@/lib/utils";
@@ -368,7 +369,7 @@ function CheckoutPage() {
                 <dd>{formatBRL(cart.subtotalCents)}</dd>
               </div>
               <div className="flex justify-between text-xs text-muted-foreground">
-                <dt>Comissão LOOTARA (1,99%)</dt>
+                <dt>Comissão LOOTARA ({formatBpsPercent(PLATFORM_COMMISSION_BPS)})</dt>
                 <dd>incluída</dd>
               </div>
               <div className="flex justify-between border-t border-border pt-3">

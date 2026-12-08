@@ -205,7 +205,9 @@ export async function fetchSellerDashboard(userId: string): Promise<SellerDashbo
       .order("created_at", { ascending: false }),
     db
       .from("seller_payouts")
-      .select("id, amount_cents, status, method, requested_at, rejection_reason")
+      .select(
+        "id, amount_cents, fee_bps, fee_cents, net_cents, status, method, requested_at, rejection_reason",
+      )
       .eq("seller_id", seller.id)
       .order("created_at", { ascending: false })
       .limit(20),
@@ -364,7 +366,9 @@ export async function fetchAdminData() {
       .limit(50),
     db
       .from("seller_payouts")
-      .select("id, seller_id, amount_cents, status, method, requested_at")
+      .select(
+        "id, seller_id, amount_cents, fee_bps, fee_cents, net_cents, status, method, requested_at",
+      )
       .order("created_at", { ascending: false })
       .limit(50),
     db

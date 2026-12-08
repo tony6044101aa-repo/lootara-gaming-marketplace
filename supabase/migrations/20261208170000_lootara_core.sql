@@ -405,7 +405,7 @@ create table public.transactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users (id) on delete cascade,
   order_id uuid references public.orders (id) on delete set null,
-  type text not null check (type in ('purchase', 'sale', 'commission', 'affiliate', 'payout', 'refund', 'topup')),
+  type text not null check (type in ('purchase', 'sale', 'commission', 'affiliate', 'payout', 'payout_fee', 'refund', 'topup')),
   amount_cents integer not null,
   status text not null default 'completed' check (status in ('pending', 'completed', 'failed', 'reversed')),
   description text,
@@ -419,7 +419,7 @@ create table public.commission_records (
   order_item_id uuid not null references public.order_items (id) on delete cascade,
   seller_id uuid not null references public.sellers (id) on delete restrict,
   gross_cents integer not null check (gross_cents >= 0),
-  rate_basis_points integer not null default 199 check (rate_basis_points = 199),
+  rate_basis_points integer not null default 500 check (rate_basis_points between 0 and 5000),
   commission_cents integer not null check (commission_cents >= 0),
   seller_net_cents integer not null check (seller_net_cents >= 0),
   created_at timestamptz not null default now()
@@ -438,6 +438,10 @@ create table public.seller_payouts (
   id uuid primary key default gen_random_uuid(),
   seller_id uuid not null references public.sellers (id) on delete cascade,
   amount_cents integer not null check (amount_cents > 0),
+  fee_bps integer not null default 299 check (fee_bps between 0 and 5000),
+  fee_cents integer not null default 0 check (fee_cents >= 0),
+  net_cents integer not null default 0 check (net_cents >= 0),
+  check (fee_cents + net_cents = amount_cents),
   status public.payout_status not null default 'requested',
   method text,
   payout_details jsonb not null default '{}'::jsonb,
@@ -748,6 +752,7 @@ declare
   v_net integer;
   v_order_item_id uuid;
   v_key_count integer;
+  v_commission_bps integer;
 begin
   if v_user is null then
     raise exception 'not_authenticated';
@@ -756,6 +761,12 @@ begin
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
     raise exception 'empty_cart';
   end if;
+
+  select coalesce(nullif(value #>> '{}', '')::integer, 500) into v_commission_bps
+  from public.settings
+  where key = 'platform_commission_bps';
+
+  v_commission_bps := greatest(0, least(coalesce(v_commission_bps, 500), 5000));
 
   for v_item in
     select *
@@ -793,7 +804,7 @@ begin
     end if;
 
     v_line := v_product.price_cents * v_qty;
-    v_fee := round(v_line * 0.0199)::integer;
+    v_fee := round(v_line * v_commission_bps / 10000.0)::integer;
     v_subtotal := v_subtotal + v_line;
     v_fee_total := v_fee_total + v_fee;
     v_seller_total := v_seller_total + (v_line - v_fee);
@@ -818,7 +829,7 @@ begin
     v_qty := greatest(1, least(coalesce(v_item.quantity, 1), 99));
     select * into v_product from public.products p where p.id = v_item.product_id;
     v_line := v_product.price_cents * v_qty;
-    v_fee := round(v_line * 0.0199)::integer;
+    v_fee := round(v_line * v_commission_bps / 10000.0)::integer;
     v_net := v_line - v_fee;
 
     insert into public.order_items (
@@ -837,7 +848,7 @@ begin
     )
     values (
       v_order_id, v_order_item_id, v_product.seller_id, v_line,
-      199, v_fee, v_net
+      v_commission_bps, v_fee, v_net
     );
   end loop;
 
@@ -972,7 +983,7 @@ begin
     where s.id = v_item.seller_id;
 
     insert into public.transactions (user_id, order_id, type, amount_cents, description)
-    select u.id, p_order_id, 'commission', v_item.platform_fee_cents, 'Comissão LOOTARA (1,99%)'
+    select u.id, p_order_id, 'commission', v_item.platform_fee_cents, 'Comissão LOOTARA'
     from public.user_roles ur
     join public.users u on u.id = ur.user_id
     where ur.role = 'admin'
@@ -1063,11 +1074,29 @@ declare
   v_seller uuid := public.current_seller_id();
   v_balance record;
   v_payout_id uuid := gen_random_uuid();
+  v_fee_bps integer := 0;
+  v_setting_bps integer;
+  v_fee integer := 0;
+  v_net integer := 0;
 begin
   if v_seller is null then
     raise exception 'seller_not_found';
   end if;
   if p_amount_cents is null or p_amount_cents <= 0 then
+    raise exception 'invalid_amount';
+  end if;
+
+  if lower(coalesce(p_method, 'pix')) = 'pix' then
+    select coalesce(nullif(value #>> '{}', '')::integer, 299) into v_setting_bps
+    from public.settings
+    where key = 'pix_payout_fee_bps';
+    v_fee_bps := greatest(0, least(coalesce(v_setting_bps, 299), 5000));
+  end if;
+
+  v_fee := round(p_amount_cents * v_fee_bps / 10000.0)::integer;
+  v_net := p_amount_cents - v_fee;
+
+  if v_net <= 0 then
     raise exception 'invalid_amount';
   end if;
 
@@ -1082,12 +1111,13 @@ begin
       updated_at = now()
   where seller_id = v_seller;
 
-  insert into public.seller_payouts (id, seller_id, amount_cents, status, method)
-  values (v_payout_id, v_seller, p_amount_cents, 'requested', p_method);
+  insert into public.seller_payouts (id, seller_id, amount_cents, fee_bps, fee_cents, net_cents, status, method)
+  values (v_payout_id, v_seller, p_amount_cents, v_fee_bps, v_fee, v_net, 'requested', p_method);
 
   insert into public.notifications (user_id, type, title, message, link)
   select s.user_id, 'payout', 'Saque solicitado',
-    'Sua solicitação de saque foi registrada e está em análise.', '/dashboard/withdrawals'
+    'Sua solicitação foi registrada e está em análise. Valor líquido previsto: ' ||
+      (v_net / 100.0)::text || ' BRL.', '/dashboard/withdrawals'
   from public.sellers s where s.id = v_seller;
 
   return v_payout_id;
@@ -1117,6 +1147,8 @@ as $$
 declare
   v_payout record;
   v_seller_user uuid;
+  v_fee integer := 0;
+  v_net integer := 0;
 begin
   if auth.uid() is null or not public.has_role(auth.uid(), 'admin') then
     raise exception 'not_authorized';
@@ -1130,16 +1162,32 @@ begin
     raise exception 'payout_not_pending';
   end if;
 
+  v_fee := coalesce(v_payout.fee_cents, 0);
+  v_net := coalesce(nullif(v_payout.net_cents, 0), v_payout.amount_cents - v_fee);
+  v_net := greatest(0, least(v_net, v_payout.amount_cents));
+
   if p_approve then
     update public.seller_payouts
     set status = 'paid', processed_at = now()
     where id = p_payout_id;
 
+    -- The gross amount leaves pending; only the net amount was paid to the
+    -- seller via Pix. The fee portion is platform revenue (recorded below).
     update public.seller_balances
     set pending_cents = greatest(0, pending_cents - v_payout.amount_cents),
-        total_withdrawn_cents = total_withdrawn_cents + v_payout.amount_cents,
+        total_withdrawn_cents = total_withdrawn_cents + v_net,
         updated_at = now()
     where seller_id = v_payout.seller_id;
+
+    if v_fee > 0 then
+      insert into public.transactions (user_id, type, amount_cents, description, metadata)
+      select u.id, 'payout_fee', v_fee, 'Taxa de saque Pix LOOTARA',
+        jsonb_build_object('payout_id', p_payout_id, 'fee_bps', coalesce(v_payout.fee_bps, 299))
+      from public.user_roles ur
+      join public.users u on u.id = ur.user_id
+      where ur.role = 'admin'
+      limit 1;
+    end if;
   else
     update public.seller_payouts
     set status = 'rejected',
@@ -1162,7 +1210,7 @@ begin
     'payout',
     case when p_approve then 'Saque aprovado' else 'Saque rejeitado' end,
     case
-      when p_approve then 'Seu saque de ' || (v_payout.amount_cents / 100.0)::text || ' BRL foi enviado.'
+      when p_approve then 'Seu saque líquido de ' || (v_net / 100.0)::text || ' BRL foi enviado.'
       else 'Seu saque não foi aprovado. O valor voltou para o saldo disponível.'
     end,
     '/dashboard/withdrawals'
@@ -1829,7 +1877,8 @@ insert into public.settings (key, value, is_public)
 values
   ('site_name', '"LOOTARA"'::jsonb, true),
   ('site_slogan', '"YOUR GAMING UNIVERSE."'::jsonb, true),
-  ('platform_commission_bps', '199'::jsonb, true),
+  ('platform_commission_bps', '500'::jsonb, true),
+  ('pix_payout_fee_bps', '299'::jsonb, true),
   ('currency', '"BRL"'::jsonb, true),
   ('support_email', '"support@lootara.com"'::jsonb, true)
 on conflict (key) do nothing;

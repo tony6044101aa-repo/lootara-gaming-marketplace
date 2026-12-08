@@ -50,7 +50,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Mods, games, digital items and everything gamers need. Marketplace gamer com entrega automática, vendedores independentes e comissão fixa de 1,99%.",
+          "Mods, games, digital items and everything gamers need. Marketplace gamer com entrega automática, vendedores independentes e comissão fixa de 5,00%.",
       },
       { property: "og:title", content: "LOOTARA — Your Gaming Universe" },
       {
@@ -339,13 +339,13 @@ function HomePage() {
 
         <section className="relative overflow-hidden rounded-3xl border border-primary/25 bg-[radial-gradient(circle_at_15%_20%,rgba(124,255,78,0.16),transparent_45%),radial-gradient(circle_at_85%_80%,rgba(77,141,255,0.18),transparent_50%)] p-8 sm:p-12">
           <div className="relative z-10 mx-auto max-w-2xl text-center">
-            <Badge className="border-0 bg-primary/15 text-primary">COMISSÃO FIXA DE 1,99%</Badge>
+            <Badge className="border-0 bg-primary/15 text-primary">COMISSÃO FIXA DE 5,00%</Badge>
             <h2 className="mt-4 font-display text-3xl font-bold tracking-tight sm:text-4xl">
               Transforme o que você cria em receita.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
               Abra sua loja, publique mods, games autorizados, gift cards ou recursos digitais. A
-              LOOTARA cobra apenas 1,99% por venda elegível, sem taxas ocultas, e libera o produto
+              LOOTARA cobra apenas 5,00% por venda elegível, sem taxas ocultas, e libera o produto
               automaticamente após o pagamento.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -452,7 +452,7 @@ function Hero({
 
           <dl className="mx-auto mt-10 grid max-w-lg grid-cols-3 gap-4 text-center lg:mx-0">
             {[
-              { label: "Comissão fixa", value: "1,99%" },
+              { label: "Comissão fixa", value: "5,00%" },
               { label: "Entrega", value: "Automática" },
               { label: "Pagamento", value: "Stripe" },
             ].map((item) => (

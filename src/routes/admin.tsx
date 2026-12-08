@@ -74,6 +74,9 @@ type PayoutRow = {
   id: string;
   seller_id: string;
   amount_cents: number;
+  fee_bps?: number | null;
+  fee_cents?: number | null;
+  net_cents?: number | null;
   status: string;
   method: string | null;
   requested_at: string;
@@ -335,7 +338,7 @@ function AdminPage() {
           <Package className="size-3.5" /> {stats?.productCount ?? 0} produtos
         </span>
         <span className="inline-flex items-center gap-1">
-          <BadgeCheck className="size-3.5" /> Comissão fixa de 1,99%
+          <BadgeCheck className="size-3.5" /> Comissão fixa de 5,00%
         </span>
       </div>
     </div>
@@ -375,6 +378,10 @@ function PayoutsTable({
             <p className="text-[11px] text-muted-foreground">
               {formatBRL(payout.amount_cents)} · {payout.method ?? "pix"} ·{" "}
               {formatDate(payout.requested_at)}
+              {(payout.fee_cents ?? 0) > 0 &&
+                ` · taxa ${formatBRL(payout.fee_cents ?? 0)} · líquido ${formatBRL(
+                  payout.net_cents ?? payout.amount_cents,
+                )}`}
             </p>
             {payout.rejection_reason && (
               <p className="mt-1 text-[11px] text-destructive">{payout.rejection_reason}</p>

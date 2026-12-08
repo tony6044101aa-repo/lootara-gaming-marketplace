@@ -147,7 +147,7 @@ export function DashboardLayout() {
           </nav>
 
           <div className="mt-3 rounded-2xl border border-primary/25 bg-primary/5 p-4">
-            <p className="font-display text-sm font-semibold">Comissão fixa de 1,99%</p>
+            <p className="font-display text-sm font-semibold">Comissão fixa de 5,00%</p>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
               Sem taxas ocultas. Vendedores recebem automaticamente após cada venda elegível.
             </p>

@@ -64,7 +64,7 @@ const DOCS: Record<string, LegalDoc> = {
       {
         heading: "4. Vendedores e comissão",
         paragraphs: [
-          "Vendedores podem publicar produtos digitais, acompanhar vendas e solicitar saques do saldo disponível. A LOOTARA cobra uma comissão fixa de 1,99% por venda elegível.",
+          "Vendedores podem publicar produtos digitais, acompanhar vendas e solicitar saques do saldo disponível. A LOOTARA cobra uma comissão fixa de 5,00% por venda elegível.",
           "O vendedor é responsável pelo conteúdo, pela licença e pela legalidade dos produtos que publica. É proibido vender conteúdo pirata, malicioso, ilegal ou que viole direitos de terceiros.",
           "A LOOTARA pode suspender lojas, produtos ou contas que violem estes termos, mediante análise e sem prejuízo de outras medidas cabíveis.",
         ],

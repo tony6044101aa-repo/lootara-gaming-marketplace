@@ -134,7 +134,7 @@ export function SiteFooter() {
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-2 px-4 py-5 text-center text-xs text-muted-foreground sm:flex-row sm:justify-between sm:px-6 lg:px-8 lg:text-left">
           <p>© {new Date().getFullYear()} LOOTARA. Todos os direitos reservados.</p>
           <p>
-            Comissão fixa da plataforma: <span className="text-foreground">1,99%</span> por venda
+            Comissão fixa da plataforma: <span className="text-foreground">5,00%</span> por venda
             elegível.
           </p>
         </div>

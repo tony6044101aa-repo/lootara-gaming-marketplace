@@ -89,7 +89,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         name: "description",
         content:
-          "Marketplace gamer premium de mods, jogos digitais, gift cards, recargas e conteúdos de criadores independentes. Entrega automática e comissão fixa de 1,99%.",
+          "Marketplace gamer premium de mods, jogos digitais, gift cards, recargas e conteúdos de criadores independentes. Entrega automática e comissão fixa de 5,00%.",
       },
       { name: "author", content: "LOOTARA" },
       { name: "theme-color", content: "#090B10" },

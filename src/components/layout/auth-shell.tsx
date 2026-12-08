@@ -45,7 +45,7 @@ export function AuthShell({
             </ul>
             <div className="mt-8 grid grid-cols-3 gap-2 border-t border-border pt-5 text-center">
               <div>
-                <p className="font-display text-lg font-bold text-primary">1,99%</p>
+                <p className="font-display text-lg font-bold text-primary">5,00%</p>
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
                   Comissão
                 </p>

@@ -16,6 +16,12 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { fetchSellerDashboard } from "@/lib/catalog";
 import { db } from "@/lib/db";
+import {
+  feeCentsFor,
+  formatBpsPercent,
+  parseBrlInputToCents,
+  PIX_PAYOUT_FEE_BPS,
+} from "@/lib/fees";
 import { formatBRL, formatDate } from "@/lib/format";
 
 export const Route = createFileRoute("/dashboard/withdrawals")({
@@ -35,23 +41,31 @@ function WithdrawalsPage() {
     retry: false,
   });
 
+  const amountCents = parseBrlInputToCents(amount);
+  const payoutFeeCents = method === "pix" ? feeCentsFor(amountCents, PIX_PAYOUT_FEE_BPS) : 0;
+  const netCents = Math.max(0, amountCents - payoutFeeCents);
+
   const requestPayout = useMutation({
     mutationFn: async () => {
-      const cents = Math.round(Number(amount.replace(",", ".")) * 100);
-      if (!Number.isFinite(cents) || cents <= 0) throw new Error("Informe um valor válido.");
+      const cents = amountCents;
+      if (cents <= 0) throw new Error("Informe um valor válido.");
       const { error } = await db.rpc("request_payout", { p_amount_cents: cents, p_method: method });
       if (error) throw new Error(error.message);
-      return cents;
+      return { cents, fee: payoutFeeCents, net: netCents, method };
     },
-    onSuccess: (cents) => {
-      toast.success(`Saque de ${formatBRL(cents)} solicitado`);
+    onSuccess: ({ fee, net, method: usedMethod }) => {
+      toast.success(
+        usedMethod === "pix"
+          ? `Saque de ${formatBRL(net)} solicitado (taxa Pix ${formatBRL(fee)})`
+          : `Saque de ${formatBRL(net)} solicitado`,
+      );
       setAmount("");
       void queryClient.invalidateQueries({ queryKey: ["seller", "dashboard", user?.id] });
     },
     onError: (error) => {
       const message = error.message.includes("insufficient_balance")
         ? "Saldo insuficiente para este saque."
-        : error.message;
+        : "Não foi possível solicitar o saque no momento. Tente novamente em instantes.";
       toast.error(message);
     },
   });
@@ -75,7 +89,7 @@ function WithdrawalsPage() {
         />
         <EmptyState
           title="Você ainda não é vendedor"
-          description="Abra sua loja para receber vendas e solicitar saques com comissão fixa de 1,99%."
+          description="Abra sua loja para receber vendas e solicitar saques com comissão fixa de 5,00%."
           icon={Wallet}
           action={{ label: "Abrir minha loja", to: "/seller" }}
         />
@@ -139,6 +153,13 @@ function WithdrawalsPage() {
               <option value="bank_transfer">Transferência bancária</option>
             </select>
           </label>
+          {amountCents > 0 && method === "pix" && (
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+              Taxa Pix ({formatBpsPercent(PIX_PAYOUT_FEE_BPS)}):{" "}
+              <span className="font-semibold text-foreground">{formatBRL(payoutFeeCents)}</span> ·
+              Você recebe: <span className="font-semibold text-primary">{formatBRL(netCents)}</span>
+            </p>
+          )}
           <Button
             type="submit"
             className="mt-4 w-full"
@@ -173,6 +194,10 @@ function WithdrawalsPage() {
                     <p className="text-sm font-semibold">{formatBRL(payout.amount_cents)}</p>
                     <p className="text-[11px] text-muted-foreground">
                       {formatDate(payout.requested_at)} · {payout.method ?? "—"}
+                      {(payout.fee_cents ?? 0) > 0 &&
+                        ` · taxa ${formatBRL(payout.fee_cents ?? 0)} · líquido ${formatBRL(
+                          payout.net_cents ?? payout.amount_cents,
+                        )}`}
                     </p>
                     {payout.rejection_reason && (
                       <p className="mt-1 text-[11px] text-destructive">{payout.rejection_reason}</p>

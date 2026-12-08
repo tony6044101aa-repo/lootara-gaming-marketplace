@@ -41,6 +41,12 @@ import {
   fetchSellerSales,
 } from "@/lib/catalog";
 import { db, type Product } from "@/lib/db";
+import {
+  feeCentsFor,
+  formatBpsPercent,
+  parseBrlInputToCents,
+  PIX_PAYOUT_FEE_BPS,
+} from "@/lib/fees";
 import { formatBRL, formatDate, slugify } from "@/lib/format";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -92,7 +98,7 @@ function SellerPage() {
       <div className="mx-auto max-w-3xl px-4 py-16">
         <EmptyState
           title="Entre para abrir sua loja"
-          description="Crie sua conta gratuita, publique seus produtos e receba com comissão fixa de 1,99%."
+          description="Crie sua conta gratuita, publique seus produtos e receba com comissão fixa de 5,00%."
           icon={Store}
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -284,7 +290,7 @@ function SellerOnboarding({
       <PageHeader
         eyebrow="Vender na LOOTARA"
         title="Abra sua loja"
-        description="Comissão fixa de 1,99% por venda elegível, entrega automática e painel financeiro completo."
+        description="Comissão fixa de 5,00% por venda elegível, entrega automática e painel financeiro completo."
       />
 
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
@@ -292,7 +298,7 @@ function SellerOnboarding({
           <CheckCircle2 className="size-5 text-primary" />
           <p className="mt-2 text-sm font-semibold">Comissão justa</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Apenas 1,99% por venda. Sem mensalidade.
+            Apenas 5,00% por venda. Sem mensalidade.
           </p>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
@@ -932,7 +938,7 @@ function SalesSection({ sellerId, userId }: { sellerId: string; userId: string }
         </ul>
       )}
       <p className="mt-3 text-[11px] text-muted-foreground">
-        O valor do vendedor já considera a comissão fixa de 1,99%. Pagamentos confirmados liberam o
+        O valor do vendedor já considera a comissão fixa de 5,00%. Pagamentos confirmados liberam o
         valor líquido no seu saldo para saque.
       </p>
       <input type="hidden" value={userId} />
@@ -965,7 +971,7 @@ function CommissionsSection({ sellerId, userId }: { sellerId: string; userId: st
         <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
           <Coins className="size-4 text-primary" /> Comissões
         </h2>
-        <Badge className="border-0 bg-primary/10 text-primary">1,99% fixa</Badge>
+        <Badge className="border-0 bg-primary/10 text-primary">5,00% fixa</Badge>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2">
         <div className="rounded-xl border border-border bg-surface/50 p-3">
@@ -1102,10 +1108,14 @@ function PayoutSection({ userId, available }: { userId: string; available: numbe
   const [amount, setAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const amountCents = parseBrlInputToCents(amount);
+  const pixFeeCents = feeCentsFor(amountCents, PIX_PAYOUT_FEE_BPS);
+  const netCents = Math.max(0, amountCents - pixFeeCents);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const cents = Math.round(Number(amount.replace(",", ".")) * 100);
-    if (!Number.isFinite(cents) || cents <= 0) {
+    const cents = amountCents;
+    if (cents <= 0) {
       toast.error("Informe um valor válido.");
       return;
     }
@@ -1120,7 +1130,7 @@ function PayoutSection({ userId, available }: { userId: string; available: numbe
       );
       return;
     }
-    toast.success("Saque solicitado");
+    toast.success(`Saque de ${formatBRL(netCents)} solicitado`);
     setAmount("");
     await queryClient.invalidateQueries({ queryKey: ["seller", "dashboard", userId] });
   }
@@ -1145,6 +1155,13 @@ function PayoutSection({ userId, available }: { userId: string; available: numbe
           className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary/60"
         />
       </label>
+      {amountCents > 0 && (
+        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+          Taxa Pix ({formatBpsPercent(PIX_PAYOUT_FEE_BPS)}):{" "}
+          <span className="font-semibold text-foreground">{formatBRL(pixFeeCents)}</span> · Você
+          recebe: <span className="font-semibold text-primary">{formatBRL(netCents)}</span>
+        </p>
+      )}
       <Button type="submit" className="mt-4 w-full" disabled={submitting || available <= 0}>
         {submitting ? (
           <Loader2 className="size-4 animate-spin" />

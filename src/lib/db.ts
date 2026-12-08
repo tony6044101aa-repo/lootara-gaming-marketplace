@@ -132,6 +132,9 @@ export type SellerDashboard = {
   payouts: {
     id: string;
     amount_cents: number;
+    fee_bps?: number | null;
+    fee_cents?: number | null;
+    net_cents?: number | null;
     status: string;
     method: string | null;
     requested_at: string;

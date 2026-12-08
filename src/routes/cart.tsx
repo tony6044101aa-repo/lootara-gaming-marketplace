@@ -14,6 +14,7 @@ import { EmptyState, PageHeader } from "@/components/shared/ui-bits";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
+import { feeCentsFor, formatBpsPercent, PLATFORM_COMMISSION_BPS } from "@/lib/fees";
 import { formatBRL } from "@/lib/format";
 
 export const Route = createFileRoute("/cart")({
@@ -34,7 +35,7 @@ function CartPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const commissionEstimate = Math.round(subtotalCents * 0.0199);
+  const commissionEstimate = feeCentsFor(subtotalCents, PLATFORM_COMMISSION_BPS);
 
   function goToCheckout() {
     if (!user) {
@@ -179,7 +180,7 @@ function CartPage() {
                   <dd className="text-primary">Automática</dd>
                 </div>
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <dt>Comissão da plataforma (1,99%)</dt>
+                  <dt>Comissão da plataforma ({formatBpsPercent(PLATFORM_COMMISSION_BPS)})</dt>
                   <dd>incluída no preço</dd>
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-3">
