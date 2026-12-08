@@ -29,17 +29,19 @@ services:
       # Public site URL (used by scripts and Stripe webhook setup).
       - key: APP_URL
         sync: false
-      # Supabase (public values).
+      # Supabase (public values). The publishable key is still prompted so it
+      # can rotate without a code change; .env.production carries the same
+      # public fallback for manual (non-Blueprint) services.
       - key: SUPABASE_PROJECT_ID
-        sync: false
+        value: tjbfakibcrpcuifoetjc
       - key: SUPABASE_URL
-        sync: false
+        value: https://tjbfakibcrpcuifoetjc.supabase.co
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
       - key: VITE_SUPABASE_PROJECT_ID
-        sync: false
+        value: tjbfakibcrpcuifoetjc
       - key: VITE_SUPABASE_URL
-        sync: false
+        value: https://tjbfakibcrpcuifoetjc.supabase.co
       - key: VITE_SUPABASE_PUBLISHABLE_KEY
         sync: false
       # Server-only Supabase key. Required for checkout, webhook and downloads.

@@ -42,32 +42,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRoles([]);
       return [];
     }
-    const { data } = await db.from("user_roles").select("role").eq("user_id", user.id);
-    const list = ((data ?? []) as { role: string }[]).map((row) => row.role);
-    setRoles(list);
-    return list;
+    try {
+      const { data } = await db.from("user_roles").select("role").eq("user_id", user.id);
+      const list = ((data ?? []) as { role: string }[]).map((row) => row.role);
+      setRoles(list);
+      return list;
+    } catch (error) {
+      console.error("[Auth] Não foi possível carregar os papéis do usuário:", error);
+      setRoles([]);
+      return [];
+    }
   }, []);
 
   useEffect(() => {
     let active = true;
+    let unsubscribe: (() => void) | undefined;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session);
-      setLoading(false);
-      void loadRoles(data.session?.user ?? null);
-    });
+    try {
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (!active) return;
+          setSession(data.session);
+          setLoading(false);
+          void loadRoles(data.session?.user ?? null);
+        })
+        .catch((error) => {
+          console.error("[Auth] Não foi possível abrir a sessão:", error);
+          if (active) setLoading(false);
+        });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!active) return;
-      setSession(nextSession);
+      const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+        if (!active) return;
+        setSession(nextSession);
+        setLoading(false);
+        void loadRoles(nextSession?.user ?? null);
+      });
+      unsubscribe = () => subscription.subscription.unsubscribe();
+    } catch (error) {
+      // A missing/misconfigured Supabase env must not crash the whole app shell.
+      // Pages that need data surface their own DbError/empty states instead.
+      console.error("[Auth] Supabase indisponível nesta implantação:", error);
       setLoading(false);
-      void loadRoles(nextSession?.user ?? null);
-    });
+    }
 
     return () => {
       active = false;
-      subscription.subscription.unsubscribe();
+      unsubscribe?.();
     };
   }, [loadRoles]);
 
