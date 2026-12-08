@@ -64,12 +64,12 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Mods, games, digital items and everything gamers need. Marketplace gamer com entrega automática, vendedores independentes e comissão fixa de 5,00%.",
+          "Mods, games, itens digitais e conteúdos de criadores independentes em um só lugar.",
       },
       { property: "og:title", content: "LOOTARA — Your Gaming Universe" },
       {
         property: "og:description",
-        content: "Mods, games, gift cards, recargas e conteúdos digitais com entrega automática.",
+        content: "Mods, games, gift cards, recargas e conteúdos digitais.",
       },
     ],
   }),
@@ -277,7 +277,7 @@ function HomePage() {
             {games.length > 0 && (
               <ProductSection
                 title="Jogos digitais mais vendidos"
-                description="Chaves e licenças com entrega automática."
+                description="Chaves e licenças digitais."
                 products={games}
                 href="/marketplace?type=game&sort=bestsellers"
               />
@@ -367,14 +367,12 @@ function HomePage() {
 
         <section className="relative overflow-hidden rounded-3xl border border-primary/25 bg-[radial-gradient(circle_at_15%_20%,rgba(124,255,78,0.16),transparent_45%),radial-gradient(circle_at_85%_80%,rgba(77,141,255,0.18),transparent_50%)] p-8 sm:p-12">
           <div className="relative z-10 mx-auto max-w-2xl text-center">
-            <Badge className="border-0 bg-primary/15 text-primary">COMISSÃO FIXA DE 5,00%</Badge>
+            <Badge className="border-0 bg-primary/15 text-primary">PARA CRIADORES</Badge>
             <h2 className="mt-4 font-display text-3xl font-bold tracking-tight sm:text-4xl">
               Transforme o que você cria em receita.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              Abra sua loja, publique mods, games autorizados, gift cards ou recursos digitais. A
-              LOOTARA cobra apenas 5,00% por venda elegível, sem taxas ocultas, e libera o produto
-              automaticamente após o pagamento.
+              Abra sua loja, publique seus produtos e acompanhe suas vendas em um painel simples.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-2">
               <Button asChild size="lg">
@@ -463,8 +461,7 @@ function Hero({
             <span className="text-gradient">UNIVERSE.</span>
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg lg:mx-0">
-            Mods, games, digital items and exclusive content. Everything gamers need in one place —
-            com entrega automática e pagamento protegido.
+            Mods, games, itens digitais e conteúdos exclusivos em um só lugar.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
             <Button asChild size="lg" className="h-11 px-6 text-sm font-semibold">
@@ -477,24 +474,6 @@ function Hero({
               <Link to="/seller">START SELLING</Link>
             </Button>
           </div>
-
-          <dl className="mx-auto mt-10 grid max-w-lg grid-cols-3 gap-4 text-center lg:mx-0">
-            {[
-              { label: "Comissão fixa", value: "5,00%" },
-              { label: "Entrega", value: "Automática" },
-              { label: "Pagamento", value: "Stripe" },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="rounded-xl border border-border bg-card/60 px-3 py-3 backdrop-blur"
-              >
-                <dt className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                  {item.label}
-                </dt>
-                <dd className="mt-1 font-display text-sm font-bold">{item.value}</dd>
-              </div>
-            ))}
-          </dl>
         </div>
 
         <div className="relative hidden min-h-[380px] lg:block">

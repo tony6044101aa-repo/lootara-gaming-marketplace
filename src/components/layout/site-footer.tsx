@@ -47,8 +47,7 @@ export function SiteFooter() {
         <div className="mx-auto max-w-xs lg:mx-0">
           <LootaraLogo />
           <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
-            Mods, games, itens digitais e tudo o que gamers precisam em um só universo. Compra
-            protegida, entrega automática e vendedores independentes.
+            Mods, games, itens digitais e tudo o que gamers precisam em um só universo.
           </p>
           <div className="mt-5 flex items-center justify-center gap-2 lg:justify-start">
             <a
@@ -133,10 +132,7 @@ export function SiteFooter() {
       <div className="border-t border-border">
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-2 px-4 py-5 text-center text-xs text-muted-foreground sm:flex-row sm:justify-between sm:px-6 lg:px-8 lg:text-left">
           <p>© {new Date().getFullYear()} LOOTARA. Todos os direitos reservados.</p>
-          <p>
-            Comissão fixa da plataforma: <span className="text-foreground">5,00%</span> por venda
-            elegível.
-          </p>
+          <p>Mods, games e produtos digitais em um só lugar.</p>
         </div>
       </div>
     </footer>

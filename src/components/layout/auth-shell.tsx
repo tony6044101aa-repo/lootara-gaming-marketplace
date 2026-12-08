@@ -27,7 +27,7 @@ export function AuthShell({
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
               Compre, baixe, favorite e acompanhe pedidos. Se você cria conteúdo, abra sua loja e
-              receba por cada venda com a menor comissão do mercado.
+              comece a vender.
             </p>
             <ul className="mt-7 space-y-3 text-sm">
               <li className="flex items-start gap-2.5 text-muted-foreground">
@@ -36,33 +36,13 @@ export function AuthShell({
               </li>
               <li className="flex items-start gap-2.5 text-muted-foreground">
                 <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-                Pagamentos processados pelo Stripe. Seus dados nunca passam pela LOOTARA.
+                Pagamento seguro, com seus dados protegidos.
               </li>
               <li className="flex items-start gap-2.5 text-muted-foreground">
                 <Gamepad2 className="mt-0.5 size-4 shrink-0 text-primary" />
                 Mods, games, gift cards, recargas e recursos de criadores independentes.
               </li>
             </ul>
-            <div className="mt-8 grid grid-cols-3 gap-2 border-t border-border pt-5 text-center">
-              <div>
-                <p className="font-display text-lg font-bold text-primary">5,00%</p>
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  Comissão
-                </p>
-              </div>
-              <div>
-                <p className="font-display text-lg font-bold text-primary">24/7</p>
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  Entrega
-                </p>
-              </div>
-              <div>
-                <p className="font-display text-lg font-bold text-primary">100%</p>
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  Digital
-                </p>
-              </div>
-            </div>
           </div>
         </div>
       </div>
