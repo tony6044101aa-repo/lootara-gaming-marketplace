@@ -107,7 +107,7 @@ export function SiteHeader() {
             <div className="size-10 animate-pulse rounded-xl bg-muted" />
           ) : user ? (
             <details className="relative">
-              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl border border-border p-1.5 pr-2.5 transition hover:border-primary/50 [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl border border-border p-1.5 transition hover:border-primary/50 sm:pr-2.5 [&::-webkit-details-marker]:hidden">
                 <span className="grid size-7 place-items-center rounded-lg bg-gradient-to-br from-primary to-secondary text-xs font-bold text-primary-foreground">
                   {initials(accountLabel)}
                 </span>

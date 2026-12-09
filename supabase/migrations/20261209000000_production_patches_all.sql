@@ -33,6 +33,11 @@ end $$;
 alter table public.commission_records
   alter column rate_basis_points set default 500;
 
+-- Reexecutável: o bloco acima preserva esta constraint, então removemos
+-- antes de recriar (evita o erro 42710 em uma segunda execução).
+alter table public.commission_records
+  drop constraint if exists commission_records_rate_bps_range;
+
 alter table public.commission_records
   add constraint commission_records_rate_bps_range
   check (rate_basis_points between 0 and 5000);
