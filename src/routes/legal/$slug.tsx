@@ -57,7 +57,7 @@ const DOCS: Record<string, LegalDoc> = {
         heading: "3. Compras e entrega",
         paragraphs: [
           "O preço, a comissão e o total do pedido são calculados no servidor a partir dos produtos publicados. O valor exibido no checkout é o valor efetivamente cobrado.",
-          "A entrega é automática após a confirmação do pagamento pelo gateway. Produtos com chaves digitais são liberados na área do pedido e arquivos ficam disponíveis na biblioteca do comprador.",
+          "A entrega é automática após a confirmação do pagamento. Produtos com chaves digitais são liberados na área do pedido e arquivos ficam disponíveis na biblioteca do comprador.",
           "Recargas e serviços que dependem de dados informados pelo comprador podem passar por processamento manual. Nunca solicitamos sua senha do jogo.",
         ],
       },
@@ -231,8 +231,7 @@ function LegalPage() {
               <ShieldCheck className="size-3.5" /> Compra protegida
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              Pagamento confirmado pelo gateway, entrega automática e suporte para resolver qualquer
-              problema.
+              Pagamento confirmado, entrega e suporte para resolver qualquer problema.
             </p>
           </div>
         </aside>

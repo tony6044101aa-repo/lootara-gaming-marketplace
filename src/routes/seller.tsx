@@ -193,7 +193,7 @@ function SellerPage() {
           icon={Banknote}
           label="Pendente"
           value={formatBRL(balance?.pending_cents ?? 0)}
-          hint="Saques em análise"
+          hint="Saques pendentes"
         />
         <StatCard
           icon={TrendingUp}

@@ -120,7 +120,7 @@ function WithdrawalsPage() {
           icon={Clock3}
           label="Pendente"
           value={formatBRL(pending)}
-          hint="Aguardando liquidação"
+          hint="Em processamento"
         />
         <StatCard icon={Banknote} label="Total sacado" value={formatBRL(withdrawn)} />
       </div>
@@ -129,7 +129,7 @@ function WithdrawalsPage() {
         <form onSubmit={submit} className="rounded-2xl border border-border bg-card p-5">
           <h2 className="font-display text-lg font-semibold">Solicitar saque</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Mínimo de R$ 1,00. A solicitação entra em análise e o status real fica visível abaixo.
+            Informe o valor e sua chave Pix. O andamento fica logo abaixo.
           </p>
           <label className="mt-4 block">
             <span className="mb-1 block text-xs text-muted-foreground">Valor (R$)</span>

@@ -199,7 +199,7 @@ function CartPage() {
 
               <ul className="mt-4 space-y-2 text-[11px] text-muted-foreground">
                 <li className="flex items-center gap-2">
-                  <ShieldCheck className="size-3.5 text-primary" /> Pagamento processado pelo Stripe
+                  <ShieldCheck className="size-3.5 text-primary" /> Pagamento seguro
                 </li>
                 <li className="flex items-center gap-2">
                   <Zap className="size-3.5 text-primary" /> Liberação assim que o pagamento for

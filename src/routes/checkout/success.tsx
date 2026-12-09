@@ -285,7 +285,7 @@ function CheckoutSuccessPage() {
               ))}
             </div>
             <p className="mt-2 text-center text-[11px] text-muted-foreground">
-              O link é assinado e temporário. Você também encontra este arquivo na sua biblioteca.
+              O link é temporário. Você também encontra este arquivo na sua biblioteca.
             </p>
           </div>
         )}
@@ -314,7 +314,8 @@ function CheckoutSuccessPage() {
 
         {waiting && (
           <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
-            <Clock className="size-3.5" /> Não feche o pagamento no gateway antes da confirmação.
+            <Clock className="size-3.5" /> Aguarde a confirmação do pagamento antes de fechar esta
+            página.
           </p>
         )}
         {delivered && (

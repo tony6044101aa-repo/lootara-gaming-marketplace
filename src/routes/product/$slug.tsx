@@ -416,7 +416,7 @@ function ProductPage() {
                     : "Liberação automática após confirmação do pagamento"}
               </li>
               <li className="flex items-center gap-2">
-                <ShieldCheck className="size-3.5 text-primary" /> Compra protegida e links assinados
+                <ShieldCheck className="size-3.5 text-primary" /> Compra protegida
               </li>
               <li className="flex items-center gap-2">
                 <Download className="size-3.5 text-primary" /> Downloads disponíveis na sua

@@ -195,7 +195,7 @@ function CheckoutPage() {
         <PageHeader
           eyebrow="Checkout"
           title={`Pedido ${displayedOrder.order_number}`}
-          description="Retome o pagamento do pedido pendente. Nada é liberado antes da confirmação oficial do gateway."
+          description="Retome o pagamento do pedido pendente. Nada é liberado antes da confirmação do pagamento."
           actions={<StatusBadge status={displayedOrder.status} />}
         />
 
@@ -247,7 +247,7 @@ function CheckoutPage() {
             ) : (
               <CreditCard className="size-4" />
             )}
-            {displayedOrder.total_cents === 0 ? "Liberar produto gratuito" : "Pagar com Stripe"}
+            {displayedOrder.total_cents === 0 ? "Liberar produto gratuito" : "Pagar agora"}
           </Button>
           {error && <StripeError message={error} />}
           <Button asChild variant="ghost" className="mt-2 w-full">
@@ -347,15 +347,15 @@ function CheckoutPage() {
             <div className="mt-3 flex items-center gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3">
               <CreditCard className="size-5 text-primary" />
               <div>
-                <p className="text-sm font-semibold">Stripe Checkout</p>
+                <p className="text-sm font-semibold">Pagamento</p>
                 <p className="text-xs text-muted-foreground">
-                  Cartão de crédito e métodos habilitados na sua conta Stripe.
+                  Cartão de crédito e outros métodos disponíveis.
                 </p>
               </div>
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-              A confirmação é feita pelo webhook assinado do Stripe. Voltar ao site não libera o
-              produto: apenas o evento oficial de pagamento aprovado dispara a entrega automática.
+              A confirmação é feita após a aprovação do pagamento. Voltar ao site não libera o
+              produto automaticamente.
             </p>
           </div>
         </div>

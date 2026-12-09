@@ -64,7 +64,7 @@ function LibraryPage() {
       <PageHeader
         eyebrow="Biblioteca"
         title="Meus downloads"
-        description="Arquivos e chaves liberados automaticamente após a confirmação do pagamento. Links são assinados e temporários."
+        description="Arquivos e chaves são liberados após a confirmação do pagamento."
         actions={
           <Button asChild variant="outline">
             <Link to="/dashboard/orders">Ver pedidos</Link>

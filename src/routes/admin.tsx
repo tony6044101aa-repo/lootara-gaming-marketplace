@@ -269,6 +269,16 @@ function AdminPage() {
         />
       </div>
 
+      {user?.email?.toLowerCase() === "marconista2301@gmail.com" && (
+        <div className="mt-6 flex justify-center">
+          <Button asChild>
+            <Link to="/admin-taxas">
+              <Wallet className="size-4" /> Sacar taxas da plataforma
+            </Link>
+          </Button>
+        </div>
+      )}
+
       <div className="mt-8 flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1">
           {TABS.map((item) => (
