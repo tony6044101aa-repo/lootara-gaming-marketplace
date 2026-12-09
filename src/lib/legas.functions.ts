@@ -259,6 +259,142 @@ const PLATFORM_BY_GAME: Record<string, string> = {
   "rocket-league": "epic-games",
 };
 
+async function ensureAdminStore(admin: SupabaseClient, userId: string) {
+  let seller = (await admin.from("sellers").select("id").eq("user_id", userId).maybeSingle())
+    .data as { id: string } | null;
+
+  if (!seller) {
+    const { data: profile } = await admin
+      .from("users")
+      .select("display_name, username, email")
+      .eq("id", userId)
+      .maybeSingle();
+    const profileRecord = asRecord(profile);
+    const displayName =
+      asString(profileRecord["display_name"]) ||
+      asString(profileRecord["username"]) ||
+      asString(profileRecord["email"]).split("@")[0] ||
+      "LOOTARA";
+
+    const { data: createdSeller, error: sellerError } = await admin
+      .from("sellers")
+      .insert({ user_id: userId, status: "active", display_name: displayName })
+      .select("id")
+      .single();
+    if (sellerError || !createdSeller) {
+      throw new Error("Não foi possível preparar a loja da plataforma.");
+    }
+    seller = createdSeller as { id: string };
+
+    await admin
+      .from("user_roles")
+      .upsert({ user_id: userId, role: "seller" }, { onConflict: "user_id,role" });
+    await admin
+      .from("seller_balances")
+      .upsert({ seller_id: seller.id }, { onConflict: "seller_id" });
+
+    const baseSlug = slugify(displayName) || "loja";
+    let slug = baseSlug;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const { data: clash } = await admin
+        .from("seller_stores")
+        .select("id")
+        .eq("slug", slug)
+        .maybeSingle();
+      if (!clash) break;
+      slug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+    await admin.from("seller_stores").insert({
+      seller_id: seller.id,
+      name: displayName,
+      slug,
+    });
+  }
+
+  const store = (
+    await admin.from("seller_stores").select("id").eq("seller_id", seller.id).maybeSingle()
+  ).data as { id: string } | null;
+  if (!store) throw new Error("Loja da plataforma não encontrada.");
+
+  return { sellerId: seller.id, storeId: store.id };
+}
+
+async function resolveGameTaxonomy(
+  admin: SupabaseClient,
+  game: string,
+): Promise<{ categoryId: string | null; platformId: string | null }> {
+  const categorySlug =
+    CATEGORY_BY_GAME[game] ?? CATEGORY_BY_GAME[game.replace(/-/g, "")] ?? "pc-games";
+  const platformSlug = PLATFORM_BY_GAME[game] ?? PLATFORM_BY_GAME[game.replace(/-/g, "")] ?? "pc";
+  const category = (
+    await admin.from("product_categories").select("id").eq("slug", categorySlug).maybeSingle()
+  ).data as { id: string } | null;
+  const platform = (
+    await admin.from("game_platforms").select("id").eq("slug", platformSlug).maybeSingle()
+  ).data as { id: string } | null;
+  return { categoryId: category?.id ?? null, platformId: platform?.id ?? null };
+}
+
+async function insertLegasProduct(
+  admin: SupabaseClient,
+  input: {
+    sellerId: string;
+    storeId: string;
+    categoryId: string | null;
+    platformId: string | null;
+    game: string;
+    normalized: LegasAccountSummary;
+    markupPercent: number;
+  },
+) {
+  const basePriceCents = input.normalized.priceCents;
+  const salePriceCents = Math.round(basePriceCents * (1 + input.markupPercent / 100));
+  const title = (input.normalized.title || input.normalized.item_id).slice(0, 120);
+  const slug = `${slugify(title) || "produto"}-${input.normalized.item_id.slice(0, 6).toLowerCase()}`;
+
+  const { data: product, error: insertError } = await admin
+    .from("products")
+    .insert({
+      seller_id: input.sellerId,
+      store_id: input.storeId,
+      category_id: input.categoryId,
+      platform_id: input.platformId,
+      type: "game",
+      status: "active",
+      name: title,
+      slug,
+      short_description: input.normalized.warranty || "Conta de jogo com entrega automática.",
+      description: input.normalized.warranty,
+      thumbnail_url: input.normalized.coverUrl,
+      price_cents: salePriceCents,
+      delivery_mode: "automatic",
+      external_source: "legas",
+      external_game: input.game,
+      external_item_id: input.normalized.item_id,
+      external_base_price_cents: basePriceCents,
+      currency: "BRL",
+      stock_quantity: 1,
+      tags: [input.game],
+      metadata: {
+        supplier: "legas",
+        markupPercent: input.markupPercent,
+        basePriceCents,
+      },
+      published_at: new Date().toISOString(),
+    })
+    .select("id, slug, price_cents")
+    .single();
+
+  if (insertError || !product) throw new Error("Não foi possível importar este item.");
+
+  return {
+    productId: (product as { id: string }).id,
+    slug: (product as { slug: string }).slug,
+    salePriceCents: (product as { price_cents: number }).price_cents,
+    basePriceCents,
+  };
+}
+
 export const importLegasAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((value: unknown) => {
@@ -280,15 +416,21 @@ export const importLegasAccount = createServerFn({ method: "POST" })
 
     const existing = await admin
       .from("products")
-      .select("id, slug, price_cents")
+      .select("id, slug, price_cents, external_base_price_cents")
       .eq("external_item_id", data.itemId)
       .maybeSingle();
     if (existing.data) {
+      const row = existing.data as {
+        id: string;
+        slug: string;
+        price_cents: number;
+        external_base_price_cents: number | null;
+      };
       return {
-        productId: (existing.data as { id: string }).id,
-        slug: (existing.data as { slug: string }).slug,
-        salePriceCents: (existing.data as { price_cents: number }).price_cents,
-        basePriceCents: 0,
+        productId: row.id,
+        slug: row.slug,
+        salePriceCents: row.price_cents,
+        basePriceCents: row.external_base_price_cents ?? 0,
         alreadyExists: true,
       };
     }
@@ -296,129 +438,110 @@ export const importLegasAccount = createServerFn({ method: "POST" })
     const payload = await legasFetch<Record<string, unknown>>(
       `/accounts/${encodeURIComponent(data.itemId)}?game=${encodeURIComponent(data.game)}`,
     );
-    const account = accountRecord(payload);
-    const normalized = normalizeAccount(account);
+    const normalized = normalizeAccount(accountRecord(payload));
     if (!normalized || normalized.priceCents <= 0) {
       throw new Error("Não foi possível obter o preço deste item no fornecedor.");
     }
 
-    const basePriceCents = normalized.priceCents;
-    const salePriceCents = Math.round(basePriceCents * (1 + data.markupPercent / 100));
+    const { sellerId, storeId } = await ensureAdminStore(admin, context.userId);
+    const { categoryId, platformId } = await resolveGameTaxonomy(admin, data.game);
+    const created = await insertLegasProduct(admin, {
+      sellerId,
+      storeId,
+      categoryId,
+      platformId,
+      game: data.game,
+      normalized,
+      markupPercent: data.markupPercent,
+    });
 
-    // Ensure the admin has a seller/store to own imported platform products.
-    let seller = (
-      await admin.from("sellers").select("id").eq("user_id", context.userId).maybeSingle()
-    ).data as { id: string } | null;
+    return { ...created, alreadyExists: false };
+  });
 
-    if (!seller) {
-      const { data: profile } = await admin
-        .from("users")
-        .select("display_name, username, email")
-        .eq("id", context.userId)
-        .maybeSingle();
-      const profileRecord = asRecord(profile);
-      const displayName =
-        asString(profileRecord["display_name"]) ||
-        asString(profileRecord["username"]) ||
-        asString(profileRecord["email"]).split("@")[0] ||
-        "LOOTARA";
+export const syncLegasCatalog = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((value: unknown) => {
+    const input = asRecord(value);
+    const game = asString(input["game"]).trim().slice(0, 60) || "steam";
+    const limitRaw = Number(input["limit"]);
+    const markupRaw = Number(input["markupPercent"]);
+    return {
+      game,
+      limit: Number.isFinite(limitRaw) ? Math.min(100, Math.max(1, Math.trunc(limitRaw))) : 25,
+      markupPercent: Number.isFinite(markupRaw) ? Math.min(50, Math.max(0, markupRaw)) : 20,
+    };
+  })
+  .handler(async ({ data, context }) => {
+    await requireAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as unknown as SupabaseClient;
 
-      const { data: createdSeller, error: sellerError } = await admin
-        .from("sellers")
-        .insert({ user_id: context.userId, status: "active", display_name: displayName })
-        .select("id")
-        .single();
-      if (sellerError) throw new Error("Não foi possível preparar a loja da plataforma.");
-      seller = createdSeller as { id: string };
+    const { sellerId, storeId } = await ensureAdminStore(admin, context.userId);
+    const { categoryId, platformId } = await resolveGameTaxonomy(admin, data.game);
 
-      await admin
-        .from("user_roles")
-        .upsert({ user_id: context.userId, role: "seller" }, { onConflict: "user_id,role" });
-      await admin
-        .from("seller_balances")
-        .upsert({ seller_id: seller.id }, { onConflict: "seller_id" });
+    const perPage = Math.min(50, data.limit);
+    const pages = Math.ceil(data.limit / perPage);
+    const collected: LegasAccountSummary[] = [];
 
-      const baseSlug = slugify(displayName) || "loja";
-      let slug = baseSlug;
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const { data: clash } = await admin
-          .from("seller_stores")
-          .select("id")
-          .eq("slug", slug)
-          .maybeSingle();
-        if (!clash) break;
-        slug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
-      }
-      await admin.from("seller_stores").insert({
-        seller_id: seller.id,
-        name: displayName,
-        slug,
+    for (let page = 1; page <= pages && collected.length < data.limit; page += 1) {
+      const params = new URLSearchParams({
+        game: data.game,
+        page: String(page),
+        perPage: String(perPage),
       });
+      const payload = await legasFetch<Record<string, unknown>>(`/accounts?${params.toString()}`);
+      const rawItems = Array.isArray(payload["accounts"]) ? payload["accounts"] : [];
+      for (const raw of rawItems) {
+        const normalized = normalizeAccount(raw);
+        if (normalized && normalized.priceCents > 0) collected.push(normalized);
+        if (collected.length >= data.limit) break;
+      }
+      if (payload["hasMore"] === false) break;
     }
 
-    const sellerId = seller.id;
-    const store = (
-      await admin.from("seller_stores").select("id").eq("seller_id", sellerId).maybeSingle()
-    ).data as { id: string } | null;
-    if (!store) throw new Error("Loja da plataforma não encontrada.");
+    const itemIds = collected.map((item) => item.item_id);
+    const existingIds = new Set<string>();
+    if (itemIds.length > 0) {
+      const { data: existing } = await admin
+        .from("products")
+        .select("external_item_id")
+        .in("external_item_id", itemIds);
+      for (const row of (existing ?? []) as { external_item_id: string }[]) {
+        existingIds.add(row.external_item_id);
+      }
+    }
 
-    const categorySlug =
-      CATEGORY_BY_GAME[data.game] ?? CATEGORY_BY_GAME[data.game.replace(/-/g, "")] ?? "pc-games";
-    const platformSlug =
-      PLATFORM_BY_GAME[data.game] ?? PLATFORM_BY_GAME[data.game.replace(/-/g, "")] ?? "pc";
+    let imported = 0;
+    let skipped = 0;
+    let failed = 0;
 
-    const category = (
-      await admin.from("product_categories").select("id").eq("slug", categorySlug).maybeSingle()
-    ).data as { id: string } | null;
-    const platform = (
-      await admin.from("game_platforms").select("id").eq("slug", platformSlug).maybeSingle()
-    ).data as { id: string } | null;
-
-    const title = (normalized.title || data.itemId).slice(0, 120);
-    const slug = `${slugify(title) || "produto"}-${data.itemId.slice(0, 6).toLowerCase()}`;
-
-    const { data: product, error: insertError } = await admin
-      .from("products")
-      .insert({
-        seller_id: sellerId,
-        store_id: store.id,
-        category_id: category?.id ?? null,
-        platform_id: platform?.id ?? null,
-        type: "game",
-        status: "active",
-        name: title,
-        slug,
-        short_description: normalized.warranty || "Conta de jogo com entrega automática.",
-        description: normalized.warranty,
-        thumbnail_url: normalized.coverUrl,
-        price_cents: salePriceCents,
-        delivery_mode: "automatic",
-        external_source: "legas",
-        external_game: data.game,
-        external_item_id: data.itemId,
-        external_base_price_cents: basePriceCents,
-        currency: "BRL",
-        stock_quantity: 1,
-        tags: [data.game],
-        metadata: {
-          supplier: "legas",
+    for (const normalized of collected) {
+      if (existingIds.has(normalized.item_id)) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        await insertLegasProduct(admin, {
+          sellerId,
+          storeId,
+          categoryId,
+          platformId,
+          game: data.game,
+          normalized,
           markupPercent: data.markupPercent,
-          basePriceCents,
-        },
-        published_at: new Date().toISOString(),
-      })
-      .select("id, slug, price_cents")
-      .single();
-
-    if (insertError || !product) {
-      throw new Error("Não foi possível importar este item.");
+        });
+        imported += 1;
+      } catch (error) {
+        failed += 1;
+        console.error("[legas] Falha ao importar item:", normalized.item_id, error);
+      }
     }
 
     return {
-      productId: (product as { id: string }).id,
-      slug: (product as { slug: string }).slug,
-      salePriceCents: (product as { price_cents: number }).price_cents,
-      basePriceCents,
-      alreadyExists: false,
+      game: data.game,
+      requested: collected.length,
+      imported,
+      skipped,
+      failed,
     };
   });

@@ -40,6 +40,7 @@ import {
   getLegasWallet,
   importLegasAccount,
   searchLegasAccounts,
+  syncLegasCatalog,
   type LegasAccountSummary,
   type LegasDeposit,
 } from "@/lib/legas.functions";
@@ -572,6 +573,8 @@ function SupplierSection({ onImported }: { onImported: () => Promise<void> }) {
   const callCreateDeposit = useServerFn(createLegasDeposit);
   const callDepositStatus = useServerFn(getLegasDepositStatus);
   const callImport = useServerFn(importLegasAccount);
+  const callSync = useServerFn(syncLegasCatalog);
+  const [syncLimit, setSyncLimit] = useState("25");
 
   const [game, setGame] = useState("steam");
   const [page, setPage] = useState(1);
@@ -609,6 +612,29 @@ function SupplierSection({ onImported }: { onImported: () => Promise<void> }) {
     },
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : "Não foi possível importar o item."),
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: async () =>
+      callSync({
+        data: {
+          game,
+          limit: Number(syncLimit) || 25,
+          markupPercent,
+        },
+      }),
+    onSuccess: async (result) => {
+      toast.success(
+        `Sincronizado: ${result.imported} importado(s), ${result.skipped} já existia(m), ${result.failed} falha(s)`,
+      );
+      await onImported();
+      await queryClient.invalidateQueries({ queryKey: ["admin", "data"] });
+      await queryClient.invalidateQueries({ queryKey: ["supplier", "accounts", game, page] });
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof Error ? error.message : "Não foi possível sincronizar o catálogo.",
+      ),
   });
 
   const depositMutation = useMutation({
@@ -763,6 +789,34 @@ function SupplierSection({ onImported }: { onImported: () => Promise<void> }) {
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
             Preço de venda = preço base do fornecedor + margem (máx. 50%).
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <select
+              value={syncLimit}
+              onChange={(event) => setSyncLimit(event.target.value)}
+              className="h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
+              aria-label="Quantidade para sincronizar"
+            >
+              <option value="10">10 itens</option>
+              <option value="25">25 itens</option>
+              <option value="50">50 itens</option>
+              <option value="100">100 itens</option>
+            </select>
+            <Button
+              type="button"
+              onClick={() => syncMutation.mutate()}
+              disabled={syncMutation.isPending}
+            >
+              {syncMutation.isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Boxes className="size-4" />
+              )}
+              Sincronizar catálogo
+            </Button>
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Importa os primeiros itens do jogo selecionado que ainda não estão no marketplace.
           </p>
         </div>
       </div>
