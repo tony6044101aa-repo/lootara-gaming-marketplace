@@ -55,7 +55,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchCategories, fetchProducts, fetchStores } from "@/lib/catalog";
-import { getCategoryImageUrl } from "@/lib/category-images";
 import type { Product } from "@/lib/db";
 import { formatBRL } from "@/lib/format";
 
@@ -179,7 +178,6 @@ function HomePage() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
               {categories.slice(0, 12).map((category) => {
                 const Icon = CATEGORY_ICONS[category.icon ?? ""] ?? Gamepad2;
-                const categoryImageUrl = getCategoryImageUrl(category.slug);
                 return (
                   <Link
                     key={category.id}
@@ -187,18 +185,9 @@ function HomePage() {
                     search={{ category: category.slug }}
                     className="group flex flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-border bg-card px-3.5 py-4 text-center transition hover:border-primary/40 hover:bg-accent"
                   >
-                    {categoryImageUrl ? (
-                      <img
-                        src={categoryImageUrl}
-                        alt=""
-                        loading="lazy"
-                        className="h-20 w-full shrink-0 rounded-lg object-cover"
-                      />
-                    ) : (
-                      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
-                        <Icon className="size-4" />
-                      </span>
-                    )}
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                      <Icon className="size-4" />
+                    </span>
                     <span className="max-w-full truncate text-center text-sm font-medium">
                       {category.name}
                     </span>
