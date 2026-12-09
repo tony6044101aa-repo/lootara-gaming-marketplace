@@ -123,7 +123,7 @@ function OrdersPage() {
               {order.order_items?.map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                   <div className="min-w-0">
-                    <p className="truncate font-medium">{item.product_name}</p>
+                    <p className="line-clamp-3 break-words font-medium">{item.product_name}</p>
                     <p className="text-[11px] text-muted-foreground">Quantidade {item.quantity}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-3">

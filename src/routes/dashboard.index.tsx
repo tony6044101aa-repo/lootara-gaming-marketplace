@@ -180,7 +180,7 @@ function DashboardOverview() {
                       <p className="font-mono text-xs text-muted-foreground">
                         {order.order_number}
                       </p>
-                      <p className="truncate text-sm font-medium">
+                      <p className="line-clamp-3 break-words text-sm font-medium">
                         {order.order_items
                           ?.map((item: { product_name: string }) => item.product_name)
                           .join(", ") || "Pedido"}
