@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
 import { fetchProductBySlug, fetchProducts, fetchReviews } from "@/lib/catalog";
+import { getCategoryImageUrl } from "@/lib/category-images";
 import { db, type Product } from "@/lib/db";
 import { discountPercent, formatBRL, formatDate, initials } from "@/lib/format";
 
@@ -83,7 +84,14 @@ function ProductPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [quantity, setQuantity] = useState(1);
-  const [imageError, setImageError] = useState(false);
+  const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
+  const categoryImageUrl = product ? getCategoryImageUrl(product.product_categories?.slug) : null;
+  const mainImageSrc =
+    product?.thumbnail_url && failedImageSrc !== product.thumbnail_url
+      ? product.thumbnail_url
+      : categoryImageUrl && failedImageSrc !== categoryImageUrl
+        ? categoryImageUrl
+        : null;
 
   const reviewsQuery = useQuery({
     queryKey: ["reviews", product?.id],
@@ -218,11 +226,11 @@ function ProductPage() {
       <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
         <div>
           <div className="relative aspect-[16/10] overflow-hidden rounded-3xl border border-border bg-surface">
-            {product.thumbnail_url && !imageError ? (
+            {mainImageSrc ? (
               <img
-                src={product.thumbnail_url}
+                src={mainImageSrc}
                 alt=""
-                onError={() => setImageError(true)}
+                onError={() => setFailedImageSrc(mainImageSrc)}
                 className="size-full object-cover"
               />
             ) : (

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import type { Product } from "@/lib/db";
 import { useCart } from "@/lib/cart";
+import { getCategoryImageUrl } from "@/lib/category-images";
 import { discountPercent, formatBRL } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,14 @@ const TYPE_LABEL: Record<string, string> = {
 
 export function ProductCard({ product, className }: { product: Product; className?: string }) {
   const { add } = useCart();
-  const [imageError, setImageError] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const categoryImageUrl = getCategoryImageUrl(product.product_categories?.slug);
+  const imageSrc =
+    product.thumbnail_url && failedSrc !== product.thumbnail_url
+      ? product.thumbnail_url
+      : categoryImageUrl && failedSrc !== categoryImageUrl
+        ? categoryImageUrl
+        : null;
   const discount = discountPercent(product.price_cents, product.compare_at_cents);
   const isFree = product.price_cents === 0;
 
@@ -48,12 +56,12 @@ export function ProductCard({ product, className }: { product: Product; classNam
         params={{ slug: product.slug }}
         className="relative block aspect-[16/10] overflow-hidden bg-surface"
       >
-        {product.thumbnail_url && !imageError ? (
+        {imageSrc ? (
           <img
-            src={product.thumbnail_url}
+            src={imageSrc}
             alt=""
             loading="lazy"
-            onError={() => setImageError(true)}
+            onError={() => setFailedSrc(imageSrc)}
             className="size-full object-cover transition duration-500 group-hover:scale-105"
           />
         ) : (
