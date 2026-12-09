@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { fetchMyDownloads, fetchMyKeys } from "@/lib/catalog";
 import { formatDate } from "@/lib/format";
 import { createDownloadUrl } from "@/lib/downloads.functions";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 export const Route = createFileRoute("/dashboard/library")({
   component: LibraryPage,
@@ -51,7 +52,7 @@ function LibraryPage() {
       const result = await getDownloadUrl({ data: { downloadId } });
       window.location.assign(result.url);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Falha ao gerar o download.");
+      toast.error(friendlyErrorMessage(error, "Não foi possível gerar o download."));
     } finally {
       setDownloadingId(null);
     }

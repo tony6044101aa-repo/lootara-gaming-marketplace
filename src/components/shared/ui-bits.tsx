@@ -203,7 +203,7 @@ export function DbError({ error }: { error: unknown }) {
       <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" />
       <div>
         <p className="font-display text-sm font-semibold text-foreground">
-          Não foi possível carregar os dados
+          Não foi possível carregar o conteúdo
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
           Tente novamente em instantes. Se o problema continuar, volte mais tarde.

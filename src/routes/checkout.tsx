@@ -20,6 +20,7 @@ import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
 import { fetchOrderDetail } from "@/lib/catalog";
 import { db } from "@/lib/db";
+import { friendlyErrorMessage } from "@/lib/errors";
 import { formatBpsPercent, PLATFORM_COMMISSION_BPS } from "@/lib/fees";
 import { formatBRL } from "@/lib/format";
 import { createStripeCheckout, fulfillFreeOrder } from "@/lib/stripe.functions";
@@ -254,7 +255,7 @@ function CheckoutPage() {
           ? "Um dos produtos saiu do ar. Remova-o do carrinho e tente novamente."
           : message.includes("insufficient_stock")
             ? "Estoque insuficiente para um dos produtos."
-            : message,
+            : friendlyErrorMessage(checkoutError, "Não foi possível iniciar o checkout."),
       );
     } finally {
       setSubmitting(false);
@@ -338,9 +339,7 @@ function CheckoutPage() {
               try {
                 await pay(displayedOrder);
               } catch (payError) {
-                setError(
-                  payError instanceof Error ? payError.message : "Falha ao iniciar o pagamento.",
-                );
+                setError(friendlyErrorMessage(payError, "Não foi possível iniciar o pagamento."));
               } finally {
                 setSubmitting(false);
               }
@@ -409,7 +408,7 @@ function CheckoutPage() {
 
           {(hasTopup || hasTopix) && (
             <div className="rounded-2xl border border-secondary/30 bg-secondary/5 p-5">
-              <h2 className="font-display text-lg font-semibold">Dados da recarga</h2>
+              <h2 className="font-display text-lg font-semibold">Informações da recarga</h2>
               <p className="mt-1 text-xs text-muted-foreground">
                 Informe apenas o necessário para entregar a recarga. Nunca solicitamos sua senha.
               </p>
@@ -576,8 +575,8 @@ function CheckoutPage() {
 
             <ul className="mt-4 space-y-2 text-[11px] text-muted-foreground">
               <li className="flex items-center gap-2">
-                <ShieldCheck className="size-3.5 text-primary" /> Dados de cartão nunca passam pela
-                LOOTARA
+                <ShieldCheck className="size-3.5 text-primary" /> O número do seu cartão nunca passa
+                pela LOOTARA
               </li>
               <li className="flex items-center gap-2">
                 <Zap className="size-3.5 text-primary" /> Entrega automática após confirmação
@@ -605,7 +604,7 @@ function StripeError({ message }: { message: string }) {
         <AlertTriangle className="size-3.5 shrink-0" />
         {unavailable
           ? "Pagamentos ainda não estão disponíveis no momento. Tente novamente em instantes."
-          : message}
+          : friendlyErrorMessage(new Error(message), "Não foi possível iniciar o pagamento.")}
       </span>
     </p>
   );

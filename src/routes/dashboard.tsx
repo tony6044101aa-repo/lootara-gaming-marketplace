@@ -44,7 +44,7 @@ export function DashboardLayout() {
       <div className="mx-auto max-w-3xl px-4 py-16">
         <EmptyState
           title="Entre para acessar seu painel"
-          description="Pedidos, downloads, favoritos e dados da conta ficam disponíveis apenas para você."
+          description="Pedidos, downloads, favoritos e informações da conta ficam disponíveis apenas para você."
           icon={LogIn}
           action={
             <div className="flex flex-wrap justify-center gap-2">

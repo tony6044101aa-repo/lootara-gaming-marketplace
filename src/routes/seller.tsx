@@ -51,6 +51,7 @@ import {
 } from "@/lib/fees";
 import { formatBRL, formatDate, slugify } from "@/lib/format";
 import { processLogoFile } from "@/lib/image-process";
+import { friendlyErrorMessage } from "@/lib/errors";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/seller")({
@@ -123,7 +124,7 @@ function SellerPage() {
   if (dashboardQuery.isLoading) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-12">
-        <LoadingBlock label="Carregando dados da loja..." />
+        <LoadingBlock label="Carregando informações da loja..." />
       </div>
     );
   }
@@ -321,7 +322,7 @@ function SellerOnboarding({
       </div>
 
       <form onSubmit={submit} className="mt-6 rounded-2xl border border-border bg-card p-6">
-        <h2 className="font-display text-lg font-semibold">Dados da loja</h2>
+        <h2 className="font-display text-lg font-semibold">Informações da loja</h2>
         <label className="mt-4 block">
           <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
             Nome da loja *
@@ -846,7 +847,7 @@ function SellerProductRow({
       .eq("seller_id", sellerId);
     setUpdating(false);
     if (error) {
-      toast.error(error.message);
+      toast.error(friendlyErrorMessage(error));
       return;
     }
     toast.success(nextStatus === "active" ? "Produto publicado" : "Produto despublicado");
@@ -864,7 +865,7 @@ function SellerProductRow({
       .eq("seller_id", sellerId);
     setUpdating(false);
     if (error) {
-      toast.error(error.message);
+      toast.error(friendlyErrorMessage(error));
       return;
     }
     toast.success("Produto removido");

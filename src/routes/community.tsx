@@ -24,6 +24,7 @@ import { useAuth } from "@/lib/auth";
 import { fetchCommunityPosts } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { formatDate, initials } from "@/lib/format";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 export const Route = createFileRoute("/community")({
   head: () => ({
@@ -97,7 +98,7 @@ function CommunityPage() {
       toast.success("Publicado na comunidade!");
       await queryClient.invalidateQueries({ queryKey: ["community", "posts"] });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyErrorMessage(error)),
   });
 
   const deletePost = useMutation({
@@ -109,7 +110,7 @@ function CommunityPage() {
       toast.success("Publicação removida");
       await queryClient.invalidateQueries({ queryKey: ["community", "posts"] });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyErrorMessage(error)),
   });
 
   const posts = (postsQuery.data ?? []) as Post[];

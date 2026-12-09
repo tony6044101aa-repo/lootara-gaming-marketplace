@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { AuthShell } from "@/components/layout/auth-shell";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
@@ -79,7 +80,7 @@ function RegisterPage() {
       if (raw.toLowerCase().includes("already registered")) {
         setError("Este e-mail já está cadastrado. Tente entrar na sua conta.");
       } else {
-        setError(raw);
+        setError(friendlyErrorMessage(signUpError, "Não foi possível criar a conta."));
       }
     } finally {
       setSubmitting(false);
@@ -103,8 +104,7 @@ function RegisterPage() {
             <Link to="/login">Ir para o login</Link>
           </Button>
           <p className="mt-3 text-[11px] text-muted-foreground">
-            Não recebeu? Confira a caixa de spam. Se o e-mail não chegar, a confirmação pode estar
-            desativada no projeto Supabase.
+            Não recebeu? Confira a caixa de spam e tente novamente em alguns minutos.
           </p>
         </div>
       </AuthShell>

@@ -32,6 +32,7 @@ import { fetchAdminData, fetchAdminStats } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { formatBRL, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -127,7 +128,7 @@ function AdminPage() {
       toast.success("Vendedor atualizado");
       await refresh();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyErrorMessage(error)),
   });
 
   const setProductStatus = useMutation({
@@ -139,7 +140,7 @@ function AdminPage() {
       toast.success("Produto atualizado");
       await refresh();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyErrorMessage(error)),
   });
 
   const reviewPayout = useMutation({
@@ -155,7 +156,7 @@ function AdminPage() {
       toast.success(variables.approve ? "Saque aprovado" : "Saque rejeitado");
       await refresh();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyErrorMessage(error)),
   });
 
   const sellers = (adminQuery.data?.sellers ?? []) as SellerRow[];
@@ -311,7 +312,7 @@ function AdminPage() {
 
       <div className="mt-4 rounded-2xl border border-border bg-card">
         {adminQuery.isLoading ? (
-          <LoadingBlock label="Carregando dados..." />
+          <LoadingBlock label="Carregando..." />
         ) : tab === "payouts" ? (
           <PayoutsTable
             payouts={filteredPayouts}

@@ -12,6 +12,7 @@ import { fetchMyDownloads, fetchOrderDetail } from "@/lib/catalog";
 import { createDownloadUrl } from "@/lib/downloads.functions";
 import { formatBRL, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 type SuccessSearch = { order?: string | undefined };
 
@@ -155,7 +156,7 @@ function CheckoutSuccessPage() {
       const result = await getDownloadUrl({ data: { downloadId } });
       window.location.assign(result.url);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Falha ao gerar o download.");
+      toast.error(friendlyErrorMessage(error, "Não foi possível gerar o download."));
     } finally {
       setDownloadingId(null);
     }

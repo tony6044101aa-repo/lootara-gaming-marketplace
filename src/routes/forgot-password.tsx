@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 
 import { AuthShell } from "@/components/layout/auth-shell";
 import { Button } from "@/components/ui/button";
+import { friendlyErrorMessage } from "@/lib/errors";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/forgot-password")({
@@ -33,9 +34,7 @@ function ForgotPasswordPage() {
       if (resetError) throw new Error(resetError.message);
       setSent(true);
     } catch (resetError) {
-      setError(
-        resetError instanceof Error ? resetError.message : "Não foi possível enviar o e-mail.",
-      );
+      setError(friendlyErrorMessage(resetError, "Não foi possível enviar o e-mail."));
     } finally {
       setSubmitting(false);
     }

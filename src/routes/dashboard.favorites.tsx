@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { fetchMyFavorites } from "@/lib/catalog";
 import { db, type Product } from "@/lib/db";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 export const Route = createFileRoute("/dashboard/favorites")({
   component: FavoritesPage,
@@ -39,7 +40,7 @@ function FavoritesPage() {
       toast.success("Removido dos favoritos");
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "favorites", user?.id] });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyErrorMessage(error)),
   });
 
   const rows = (favoritesQuery.data ?? []) as unknown as {

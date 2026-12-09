@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { AuthShell } from "@/components/layout/auth-shell";
 import { Button } from "@/components/ui/button";
+import { friendlyErrorMessage } from "@/lib/errors";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/update-password")({
@@ -49,9 +50,7 @@ function UpdatePasswordPage() {
       toast.success("Senha atualizada com sucesso.");
       navigate({ to: "/dashboard", replace: true });
     } catch (updateError) {
-      setError(
-        updateError instanceof Error ? updateError.message : "Não foi possível atualizar a senha.",
-      );
+      setError(friendlyErrorMessage(updateError, "Não foi possível atualizar a senha."));
     } finally {
       setSubmitting(false);
     }

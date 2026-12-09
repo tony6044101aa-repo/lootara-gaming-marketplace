@@ -20,6 +20,7 @@ import {
 } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { formatBRL, formatDate } from "@/lib/format";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 export const Route = createFileRoute("/dashboard/")({
   component: DashboardOverview,
@@ -68,7 +69,7 @@ function DashboardOverview() {
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "notifications", user?.id] });
       toast.success("Notificações marcadas como lidas");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyErrorMessage(error)),
   });
 
   const orders = ordersQuery.data ?? [];

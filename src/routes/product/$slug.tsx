@@ -30,6 +30,7 @@ import { fetchProductBySlug, fetchProducts, fetchReviews } from "@/lib/catalog";
 import { getCategoryImageUrl } from "@/lib/category-images";
 import { db, type Product } from "@/lib/db";
 import { discountPercent, formatBRL, formatDate, initials } from "@/lib/format";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 export const Route = createFileRoute("/product/$slug")({
   loader: async ({ params }) => {
@@ -146,7 +147,7 @@ function ProductPage() {
       void queryClient.invalidateQueries({ queryKey: ["favorites", user?.id] });
       toast.success(favoriteQuery.data ? "Removido dos favoritos" : "Adicionado aos favoritos");
     },
-    onError: (mutationError) => toast.error(mutationError.message),
+    onError: (mutationError) => toast.error(friendlyErrorMessage(mutationError)),
   });
 
   if (!product) {
@@ -604,7 +605,7 @@ function ReviewForm({ product }: { product: Product }) {
       setTitle("");
       void queryClient.invalidateQueries({ queryKey: ["reviews", product.id] });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(friendlyErrorMessage(error)),
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
