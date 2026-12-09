@@ -25,6 +25,25 @@ const csrfMiddleware = createCsrfMiddleware({
   filter: (ctx) => ctx.handlerType === "serverFn",
 });
 
+// Mobile browsers can keep an old HTML document after a deploy. HTML pages are
+// revalidated on every visit; hashed assets keep their immutable long cache.
+const noCacheHtmlMiddleware = createMiddleware().server(async ({ next }) => {
+  const result = await next();
+  const contentType = result.response.headers.get("content-type") ?? "";
+  if (!contentType.includes("text/html")) return result;
+
+  const headers = new Headers(result.response.headers);
+  headers.set("cache-control", "no-cache, must-revalidate");
+  return {
+    ...result,
+    response: new Response(result.response.body, {
+      status: result.response.status,
+      statusText: result.response.statusText,
+      headers,
+    }),
+  };
+});
+
 // requestMiddleware runs on every request; functionMiddleware only on server functions, where
 // client sendContext is unvalidated input. Append to these arrays, never replace them.
 // Enabling Lovable Cloud adds functionMiddleware: [attachSupabaseAuth], the bearer token that
@@ -33,5 +52,5 @@ const csrfMiddleware = createCsrfMiddleware({
 // project did not intentionally replace it.
 export const startInstance = createStart(() => ({
   functionMiddleware: [attachSupabaseAuth],
-  requestMiddleware: [errorMiddleware, csrfMiddleware],
+  requestMiddleware: [errorMiddleware, csrfMiddleware, noCacheHtmlMiddleware],
 }));

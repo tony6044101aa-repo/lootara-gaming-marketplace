@@ -69,17 +69,19 @@ export function parseTopixReference(
 }
 
 function topixOrigin(): string {
+  // Topix's own code samples send the bare host (no scheme) as the Origin
+  // header, matching what is typed in the Config tab.
   const configured = process.env["TOPIX_ORIGIN_DOMAIN"];
   if (configured) return configured;
   const appUrl = process.env["APP_URL"];
   if (appUrl) {
     try {
-      return new URL(appUrl).origin;
+      return new URL(appUrl).host;
     } catch {
-      // fall through to the public storefront origin
+      // fall through to the public storefront host
     }
   }
-  return "https://lootarastore.onrender.com";
+  return "lootarastore.onrender.com";
 }
 
 export async function topixPost<T>(path: string, payload: Record<string, unknown>): Promise<T> {
