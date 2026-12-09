@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { slugify } from "@/lib/format";
 import { ensureAdminStore } from "@/lib/legas.functions";
-import { topixPost } from "@/lib/topix.server";
+import { TopixApiError, topixPost } from "@/lib/topix.server";
 
 type TopixGamesResponse = { code?: unknown; info?: Record<string, unknown> };
 type TopixDenominationsResponse = Record<string, number>;
@@ -52,9 +52,10 @@ type TopixGameFieldsResponse = {
   info?: { fields?: unknown; inputs?: unknown; notes?: unknown };
 };
 
-// The API budget is 20 requests/minute (shared). Each run imports a small batch
-// of games and advances a cursor, so the full catalog fills up over a few runs.
-const TOPIX_GAMES_PER_SYNC = 8;
+// The API budget is 20 requests/minute (shared). Each run imports games until
+// the budget runs out and keeps the cursor on the last processed game, so the
+// full catalog fills up over a few runs without skipping anything.
+const TOPIX_GAMES_PER_SYNC = 15;
 
 function isGiftCardGame(name: string): boolean {
   return /gift\s*card|giftcard|cart[ãa]o\s*presente/i.test(name);
@@ -104,6 +105,8 @@ async function syncTopixCatalog(admin: SupabaseClient, userId: string) {
   let imported = 0;
   let skipped = 0;
   let failed = 0;
+  let lastProcessed = "";
+  let rateLimited = false;
 
   for (const game of batch) {
     try {
@@ -230,21 +233,31 @@ async function syncTopixCatalog(admin: SupabaseClient, userId: string) {
           console.error("[topix] Falha ao importar denominação:", game.code, entry.denom, error);
         }
       }
+      lastProcessed = game.code;
     } catch (error) {
+      if (error instanceof TopixApiError && error.code === "429") {
+        // Out of the shared request budget: keep the cursor here so the next
+        // run retries this same game instead of skipping it.
+        rateLimited = true;
+        break;
+      }
       failed += 1;
+      lastProcessed = game.code;
       console.error("[topix] Falha ao importar jogo:", game.code, error);
     }
   }
 
-  await admin
-    .from("settings")
-    .upsert(
-      { key: "topix_catalog_cursor", value: batch[batch.length - 1]?.code ?? "", is_public: false },
-      { onConflict: "key" },
-    );
+  await admin.from("settings").upsert(
+    {
+      key: "topix_catalog_cursor",
+      value: lastProcessed || batch[batch.length - 1]?.code || "",
+      is_public: false,
+    },
+    { onConflict: "key" },
+  );
 
   console.log(
-    `[topix] Catálogo: ${games.length} jogos no fornecedor, ${batch.length} processados agora, ${imported} importados, ${skipped} atualizados, ${failed} falhas.`,
+    `[topix] Catálogo: ${games.length} jogos no fornecedor, ${imported} importados, ${skipped} atualizados, ${failed} falhas${rateLimited ? ", pausado no limite de requisições" : ""}.`,
   );
 
   return { imported, skipped, failed, rate, games: games.length };
