@@ -33,6 +33,7 @@ import { Route as LegalSlugRouteImport } from './routes/legal/$slug'
 import { Route as ProductSlugRouteImport } from './routes/product/$slug'
 import { Route as StoreSlugRouteImport } from './routes/store/$slug'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as ApiTopixWebhookRouteImport } from './routes/api/topix/webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -154,6 +155,11 @@ const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   path: '/api/stripe/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTopixWebhookRoute = ApiTopixWebhookRouteImport.update({
+  id: '/api/topix/webhook',
+  path: '/api/topix/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -180,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/store/$slug': typeof StoreSlugRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/topix/webhook': typeof ApiTopixWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/store/$slug': typeof StoreSlugRoute
   '/dashboard': typeof DashboardIndexRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/topix/webhook': typeof ApiTopixWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -232,6 +240,7 @@ export interface FileRoutesById {
   '/store/$slug': typeof StoreSlugRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/topix/webhook': typeof ApiTopixWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -260,6 +269,7 @@ export interface FileRouteTypes {
     | '/store/$slug'
     | '/dashboard/'
     | '/api/stripe/webhook'
+    | '/api/topix/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -285,6 +295,7 @@ export interface FileRouteTypes {
     | '/store/$slug'
     | '/dashboard'
     | '/api/stripe/webhook'
+    | '/api/topix/webhook'
   id:
     | '__root__'
     | '/'
@@ -311,6 +322,7 @@ export interface FileRouteTypes {
     | '/store/$slug'
     | '/dashboard/'
     | '/api/stripe/webhook'
+    | '/api/topix/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -332,6 +344,7 @@ export interface RootRouteChildren {
   ProductSlugRoute: typeof ProductSlugRoute
   StoreSlugRoute: typeof StoreSlugRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  ApiTopixWebhookRoute: typeof ApiTopixWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -504,6 +517,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStripeWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/topix/webhook': {
+      id: '/api/topix/webhook'
+      path: '/api/topix/webhook'
+      fullPath: '/api/topix/webhook'
+      preLoaderRoute: typeof ApiTopixWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -558,6 +578,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProductSlugRoute: ProductSlugRoute,
   StoreSlugRoute: StoreSlugRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  ApiTopixWebhookRoute: ApiTopixWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

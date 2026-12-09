@@ -122,7 +122,7 @@ export const Route = createFileRoute("/api/stripe/webhook")({
         if (pendingItems.length > 0) {
           const { data: products } = await admin
             .from("products")
-            .select("id, external_source, external_game, external_item_id")
+            .select("id, external_source, external_game, external_item_id, metadata")
             .in(
               "id",
               pendingItems.map((item) => item.product_id),
@@ -134,13 +134,21 @@ export const Route = createFileRoute("/api/stripe/webhook")({
                 external_source: string | null;
                 external_game: string | null;
                 external_item_id: string | null;
+                metadata: Record<string, unknown> | null;
               }[]
             ).map((product) => [product.id, product]),
           );
 
-          const legasItems = pendingItems.filter(
-            (item) => productById.get(item.product_id)?.external_source === "legas",
-          );
+          const legasItems = pendingItems.filter((item) => {
+            const product = productById.get(item.product_id);
+            // Manual supplier items (combos/SMM) are fulfilled by the seller
+            // after payment; only account purchases happen automatically here.
+            return (
+              product?.external_source === "legas" &&
+              product.external_game !== "smm" &&
+              product.external_game !== "steam-combos"
+            );
+          });
 
           if (legasItems.length > 0) {
             const { purchaseLegasCredentials } = await import("@/lib/legas.server");
@@ -174,6 +182,152 @@ export const Route = createFileRoute("/api/stripe/webhook")({
                 return Response.json({ error: "Falha ao entregar o pedido." }, { status: 500 });
               }
             }
+          }
+
+          // Topix top-up items: submit the supplier order now; the actual
+          // delivery is released by the signed Topix webhook on success.
+          const topixItems = pendingItems.filter(
+            (item) => productById.get(item.product_id)?.external_source === "topix",
+          );
+
+          if (topixItems.length > 0) {
+            const {
+              TopixApiError,
+              checkTopixUser,
+              parseTopixTracking,
+              serializeTopixTracking,
+              submitTopixOrder,
+            } = await import("@/lib/topix.server");
+            const { data: orderRow } = await admin
+              .from("orders")
+              .select("metadata")
+              .eq("id", orderId)
+              .maybeSingle();
+            const metadata = (orderRow?.metadata ?? {}) as Record<string, unknown>;
+            const userid = String(metadata["player_id"] ?? metadata["userid"] ?? "").trim();
+            const serverid =
+              String(metadata["serverid"] ?? metadata["server"] ?? "").trim() || null;
+
+            if (!userid) {
+              console.error("[stripe] Pedido Topix sem userid no metadata:", orderId);
+              return Response.json({ error: "Falha ao entregar o pedido." }, { status: 500 });
+            }
+
+            const topixGames = [
+              ...new Set(
+                topixItems
+                  .map((item) => productById.get(item.product_id)?.external_game)
+                  .filter((game): game is string => Boolean(game)),
+              ),
+            ];
+            let invalidTopixUser = false;
+            for (const game of topixGames) {
+              try {
+                await checkTopixUser({ game, userid, serverid });
+              } catch (error) {
+                if (error instanceof TopixApiError && error.code === "404") {
+                  invalidTopixUser = true;
+                  break;
+                }
+                console.warn(
+                  "[stripe] Não foi possível validar o jogador no fornecedor de recargas; seguindo para o envio:",
+                  error,
+                );
+              }
+            }
+
+            if (invalidTopixUser) {
+              for (const item of topixItems) {
+                await admin.from("topups").upsert(
+                  {
+                    order_item_id: item.id,
+                    player_id: userid,
+                    server: serverid,
+                    status: "failed",
+                  },
+                  { onConflict: "order_item_id" },
+                );
+                await admin
+                  .from("order_items")
+                  .update({ delivery_status: "failed" })
+                  .eq("id", item.id);
+              }
+              await admin
+                .from("payment_events")
+                .update({ processed: true })
+                .eq("event_id", event.id);
+              return Response.json({ received: true });
+            }
+
+            for (const item of topixItems) {
+              const product = productById.get(item.product_id);
+              const denom = String(product?.metadata?.["denom"] ?? "").trim();
+              if (!product?.external_game || !denom) continue;
+
+              const quantity = Math.max(1, Math.floor(item.quantity || 1));
+              const { data: existingTopup } = await admin
+                .from("topups")
+                .select("id, status, provider_ref")
+                .eq("order_item_id", item.id)
+                .maybeSingle();
+              const existingTopupRow = existingTopup as {
+                id: string;
+                status?: string;
+                provider_ref?: unknown;
+              } | null;
+              if (
+                existingTopupRow?.status === "delivered" ||
+                existingTopupRow?.status === "failed"
+              ) {
+                continue;
+              }
+
+              const tracking = parseTopixTracking(existingTopupRow?.provider_ref);
+
+              if (!existingTopupRow) {
+                const { error: insertError } = await admin.from("topups").insert({
+                  order_item_id: item.id,
+                  player_id: userid,
+                  server: serverid,
+                  status: "processing",
+                  provider_ref: serializeTopixTracking(tracking),
+                });
+                if (insertError) {
+                  console.error("[stripe] Falha ao registrar a recarga:", insertError);
+                  return Response.json({ error: "Falha ao entregar o pedido." }, { status: 500 });
+                }
+              }
+
+              try {
+                for (let unit = 1; unit <= quantity; unit += 1) {
+                  if (tracking.orders[unit - 1]) continue;
+                  const reference =
+                    quantity > 1 ? `lootara-${item.id}-${unit}` : `lootara-${item.id}`;
+                  const submitted = await submitTopixOrder({
+                    game: product.external_game,
+                    userid,
+                    serverid,
+                    denom,
+                    reference,
+                  });
+                  tracking.orders[unit - 1] = submitted.orderId;
+                  const { error: updateError } = await admin
+                    .from("topups")
+                    .update({
+                      provider_ref: serializeTopixTracking(tracking),
+                      status: "processing",
+                    })
+                    .eq("order_item_id", item.id);
+                  if (updateError) throw updateError;
+                }
+              } catch (error) {
+                console.error("[stripe] Falha ao enviar pedido ao fornecedor de recargas:", error);
+                return Response.json({ error: "Falha ao entregar o pedido." }, { status: 500 });
+              }
+            }
+
+            await admin.from("payment_events").update({ processed: true }).eq("event_id", event.id);
+            return Response.json({ received: true });
           }
         }
 

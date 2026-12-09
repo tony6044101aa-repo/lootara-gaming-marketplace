@@ -81,17 +81,31 @@ function CheckoutPage() {
     queryFn: async () => {
       const { data, error } = await db
         .from("products")
-        .select("id, external_game")
+        .select("id, external_game, external_source")
         .in("id", cartProductIds);
       if (error) throw new Error(error.message);
-      return (data ?? []) as { id: string; external_game: string | null }[];
+      return (data ?? []) as {
+        id: string;
+        external_game: string | null;
+        external_source: string | null;
+      }[];
     },
     enabled: cart.hydrated && cartProductIds.length > 0,
     retry: false,
   });
   const hasSmm = (externalGamesQuery.data ?? []).some((row) => row.external_game === "smm");
+  const hasTopix = (externalGamesQuery.data ?? []).some((row) => row.external_source === "topix");
+  const topixProductIds = new Set(
+    (externalGamesQuery.data ?? [])
+      .filter((row) => row.external_source === "topix")
+      .map((row) => row.id),
+  );
 
-  const hasTopup = cart.items.some((item) => item.type === "topup");
+  // Supplier top-ups (for example Robux) only need the player ID; the server
+  // field stays required only for generic top-ups that actually need one.
+  const hasTopup = cart.items.some(
+    (item) => item.type === "topup" && !topixProductIds.has(item.productId),
+  );
   const displayedOrder =
     pendingOrder ?? (resumeQuery.data as PendingOrder | null | undefined) ?? null;
 
@@ -118,6 +132,10 @@ function CheckoutPage() {
       return;
     }
     if (cart.items.length === 0) return;
+    if (hasTopix && !playerId.trim()) {
+      setError("Informe seu ID de jogador para concluir a compra.");
+      return;
+    }
     if (hasTopup && (!playerId.trim() || !server.trim())) {
       setError(
         "Informe o ID do jogador e o servidor para concluir a recarga. Nunca pedimos sua senha.",
@@ -140,6 +158,13 @@ function CheckoutPage() {
         p_metadata: {
           ...(hasTopup
             ? { player_id: playerId.trim(), server: server.trim(), region: region.trim() || null }
+            : {}),
+          ...(hasTopix
+            ? {
+                player_id: playerId.trim(),
+                userid: playerId.trim(),
+                serverid: server.trim() || null,
+              }
             : {}),
           ...(hasSmm ? { link: smmLink.trim() } : {}),
         },
@@ -327,7 +352,7 @@ function CheckoutPage() {
             </ul>
           </div>
 
-          {hasTopup && (
+          {(hasTopup || hasTopix) && (
             <div className="rounded-2xl border border-secondary/30 bg-secondary/5 p-5">
               <h2 className="font-display text-lg font-semibold">Dados da recarga</h2>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -344,9 +369,11 @@ function CheckoutPage() {
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-xs text-muted-foreground">Servidor *</span>
+                  <span className="mb-1 block text-xs text-muted-foreground">
+                    Servidor{hasTopup ? " *" : " (se o jogo pedir)"}
+                  </span>
                   <input
-                    required
+                    required={hasTopup}
                     value={server}
                     onChange={(event) => setServer(event.target.value)}
                     className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"

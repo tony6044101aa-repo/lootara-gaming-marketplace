@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fetchCategories, fetchPlatforms, fetchProducts, type ProductQuery } from "@/lib/catalog";
 import { maybeAutoSyncLegas } from "@/lib/legas.functions";
 import { maybeAutoSyncModrinth } from "@/lib/modrinth.functions";
+import { maybeAutoSyncTopix } from "@/lib/topix.functions";
 import { cn } from "@/lib/utils";
 
 type SortOption = NonNullable<ProductQuery["sort"]>;
@@ -81,6 +82,7 @@ function MarketplacePage() {
   const navigate = useNavigate({ from: "/marketplace" });
   const triggerAutoSync = useServerFn(maybeAutoSyncLegas);
   const triggerModrinthSync = useServerFn(maybeAutoSyncModrinth);
+  const triggerTopixSync = useServerFn(maybeAutoSyncTopix);
   const autoSyncTriggered = useRef(false);
   const [term, setTerm] = useState(search.search ?? "");
 
@@ -89,7 +91,8 @@ function MarketplacePage() {
     autoSyncTriggered.current = true;
     void triggerAutoSync({ data: undefined }).catch(() => undefined);
     void triggerModrinthSync({ data: undefined }).catch(() => undefined);
-  }, [triggerAutoSync, triggerModrinthSync]);
+    void triggerTopixSync({ data: undefined }).catch(() => undefined);
+  }, [triggerAutoSync, triggerModrinthSync, triggerTopixSync]);
 
   const categoriesQuery = useQuery({
     queryKey: ["categories"],

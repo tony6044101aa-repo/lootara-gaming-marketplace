@@ -55,3 +55,8 @@ services:
       # External account supplier (server-only).
       - key: LEGAS_API_KEY
         sync: false
+      # Game top-up supplier (server-only).
+      - key: TOPIX_API_KEY
+        sync: false
+      - key: TOPIX_WEBHOOK_SECRET
+        sync: false
