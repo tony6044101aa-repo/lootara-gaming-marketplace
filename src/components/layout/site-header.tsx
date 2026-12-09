@@ -50,8 +50,8 @@ export function SiteHeader() {
   const accountLabel = user?.user_metadata?.["display_name"] || user?.email || "Minha conta";
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/80 bg-background/85 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-50 w-full max-w-full border-b border-border/80 bg-background/85 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
         <button
           type="button"
           className="grid size-9 place-items-center rounded-lg border border-border text-muted-foreground md:hidden"
@@ -89,7 +89,7 @@ export function SiteHeader() {
           </label>
         </form>
 
-        <div className="ml-auto flex items-center gap-1.5 md:ml-0">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 md:ml-0">
           <Link
             to="/cart"
             className="relative grid size-10 place-items-center rounded-xl border border-border text-muted-foreground transition hover:border-primary/50 hover:text-foreground"

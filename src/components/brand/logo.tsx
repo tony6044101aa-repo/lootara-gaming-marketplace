@@ -55,7 +55,11 @@ export function LootaraLogo({ compact = false }: { compact?: boolean }) {
   const useImage = imageState === "ready";
 
   return (
-    <Link to="/" className="group relative flex items-center gap-2.5" aria-label="LOOTARA — início">
+    <Link
+      to="/"
+      className="group relative flex min-w-0 shrink items-center gap-2.5"
+      aria-label="LOOTARA — início"
+    >
       {!useImage && (
         <>
           <span className="relative">
@@ -82,7 +86,7 @@ export function LootaraLogo({ compact = false }: { compact?: boolean }) {
         onError={() => setImageState("missing")}
         className={
           useImage
-            ? "h-11 w-auto max-w-[150px] object-contain mix-blend-screen transition group-hover:opacity-90 sm:h-12 sm:max-w-[220px]"
+            ? "h-10 w-auto max-w-[132px] object-contain mix-blend-screen transition group-hover:opacity-90 min-[480px]:h-11 min-[480px]:max-w-[160px] sm:h-12 sm:max-w-[220px]"
             : "pointer-events-none absolute h-px w-px opacity-0"
         }
       />

@@ -47,7 +47,7 @@ export function ProductCard({ product, className }: { product: Product; classNam
   return (
     <article
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-[0_20px_60px_-24px_rgba(124,255,78,0.35)]",
+        "group relative flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-[0_20px_60px_-24px_rgba(124,255,78,0.35)]",
         className,
       )}
     >
@@ -89,8 +89,8 @@ export function ProductCard({ product, className }: { product: Product; classNam
         </div>
       </Link>
 
-      <div className="flex flex-1 flex-col items-center p-4 text-center">
-        <div className="flex w-full flex-col items-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-col items-center p-4 text-center">
+        <div className="flex w-full min-w-0 flex-col items-center gap-2">
           <Link
             to="/product/$slug"
             params={{ slug: product.slug }}
@@ -100,7 +100,7 @@ export function ProductCard({ product, className }: { product: Product; classNam
           </Link>
         </div>
 
-        <p className="mt-1 text-center text-[11px] text-muted-foreground">
+        <p className="mt-1 max-w-full break-words text-center text-[11px] text-muted-foreground">
           {product.seller_stores?.name ?? product.game_platforms?.name ?? "LOOTARA"}
         </p>
 

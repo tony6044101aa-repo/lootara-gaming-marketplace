@@ -84,7 +84,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      {
+        name: "viewport",
+        content: "width=device-width, initial-scale=1, viewport-fit=cover",
+      },
       { title: "LOOTARA — Your Gaming Universe" },
       {
         name: "description",
@@ -150,10 +153,10 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <CartProvider>
-          <div className="flex min-h-screen flex-col bg-background">
+          <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-background">
             <SiteHeader />
             {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <main className="flex-1">
+            <main className="w-full min-w-0 max-w-full flex-1">
               <Outlet />
             </main>
             <SiteFooter />

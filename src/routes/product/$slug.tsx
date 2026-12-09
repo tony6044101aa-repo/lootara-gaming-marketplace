@@ -198,7 +198,7 @@ function ProductPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full min-w-0 max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <nav className="mb-6 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         <Link to="/" className="hover:text-foreground">
           Início
@@ -220,12 +220,12 @@ function ProductPage() {
           </>
         )}
         <span>/</span>
-        <span className="truncate text-foreground">{product.name}</span>
+        <span className="min-w-0 max-w-full truncate text-foreground">{product.name}</span>
       </nav>
 
-      <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
-        <div>
-          <div className="relative aspect-[16/10] overflow-hidden rounded-3xl border border-border bg-surface">
+      <div className="grid min-w-0 gap-8 lg:grid-cols-[1.15fr_0.85fr]">
+        <div className="min-w-0">
+          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl border border-border bg-surface">
             {mainImageSrc ? (
               <img
                 src={mainImageSrc}
@@ -249,7 +249,7 @@ function ProductPage() {
           </div>
 
           {gallery.length > 0 && (
-            <div className="mt-3 grid grid-cols-4 gap-3">
+            <div className="mt-3 grid w-full grid-cols-4 gap-3">
               {gallery.slice(0, 4).map((image) => (
                 <img
                   key={image}
@@ -258,22 +258,22 @@ function ProductPage() {
                   onError={(event) => {
                     event.currentTarget.style.display = "none";
                   }}
-                  className="aspect-video w-full rounded-xl border border-border object-cover"
+                  className="aspect-video w-full min-w-0 rounded-xl border border-border object-cover"
                   loading="lazy"
                 />
               ))}
             </div>
           )}
 
-          <div className="mt-8 rounded-2xl border border-border bg-card p-6">
+          <div className="mt-8 min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6">
             <h2 className="font-display text-lg font-semibold">Sobre este produto</h2>
-            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-muted-foreground">
               {product.description ||
                 product.short_description ||
                 "O criador ainda não adicionou uma descrição."}
             </p>
 
-            <dl className="mt-6 grid gap-3 sm:grid-cols-2">
+            <dl className="mt-6 grid min-w-0 gap-3 sm:grid-cols-2">
               <DetailRow label="Jogo/Categoria" value={product.product_categories?.name ?? "—"} />
               <DetailRow label="Plataforma" value={product.game_platforms?.name ?? "—"} />
               <DetailRow label="Versão" value={product.version ?? "—"} />
@@ -317,7 +317,7 @@ function ProductPage() {
                     key={tag}
                     to="/marketplace"
                     search={{ search: tag }}
-                    className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                    className="inline-flex max-w-full items-center gap-1 break-words rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-muted-foreground hover:border-primary/40 hover:text-foreground"
                   >
                     <Tag className="size-3" />
                     {tag}
@@ -328,15 +328,19 @@ function ProductPage() {
           </div>
         </div>
 
-        <aside className="lg:sticky lg:top-24 lg:self-start">
-          <div className="rounded-2xl border border-border bg-card p-6">
+        <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+          <div className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6">
             <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-primary">
               {TYPE_LABEL[product.type] ?? "Produto digital"}
             </p>
-            <h1 className="mt-2 font-display text-2xl font-bold leading-tight">{product.name}</h1>
-            <p className="mt-2 text-sm text-muted-foreground">{product.short_description}</p>
+            <h1 className="mt-2 break-words font-display text-2xl font-bold leading-tight">
+              {product.name}
+            </h1>
+            <p className="mt-2 break-words text-sm text-muted-foreground">
+              {product.short_description}
+            </p>
 
-            <div className="mt-4 flex items-center gap-3 text-xs text-muted-foreground">
+            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1 text-amber-300">
                 <Star className="size-3.5 fill-current" />
                 {Number(product.rating || 0).toFixed(1)}
@@ -347,16 +351,16 @@ function ProductPage() {
               <span>{product.sales_count} vendas</span>
             </div>
 
-            <div className="mt-6 rounded-xl border border-border bg-surface p-4">
+            <div className="mt-6 min-w-0 rounded-xl border border-border bg-surface p-4">
               {discount !== null && product.compare_at_cents !== null && (
                 <p className="text-xs text-muted-foreground line-through">
                   {formatBRL(product.compare_at_cents)}
                 </p>
               )}
-              <p className="font-display text-3xl font-bold">
+              <p className="break-words font-display text-3xl font-bold">
                 {isFree ? "Grátis" : formatBRL(product.price_cents)}
               </p>
-              <p className="mt-1 text-[11px] text-muted-foreground">
+              <p className="mt-1 break-words text-[11px] text-muted-foreground">
                 {isFree ? "Download liberado após o pedido." : deliveryHint}
               </p>
             </div>
@@ -368,8 +372,8 @@ function ProductPage() {
               </p>
             )}
 
-            <div className="mt-4 flex items-center gap-2">
-              <div className="flex items-center rounded-xl border border-border">
+            <div className="mt-4 flex flex-col items-stretch gap-2 min-[480px]:flex-row min-[480px]:items-center">
+              <div className="mx-auto flex shrink-0 items-center rounded-xl border border-border min-[480px]:mx-0">
                 <button
                   type="button"
                   onClick={() => setQuantity((value) => Math.max(1, value - 1))}
@@ -388,13 +392,17 @@ function ProductPage() {
                   <Plus className="size-4" />
                 </button>
               </div>
-              <Button className="flex-1" size="lg" onClick={() => handleAdd(false)}>
+              <Button
+                className="w-full min-w-0 flex-1 px-4 min-[480px]:w-auto"
+                size="lg"
+                onClick={() => handleAdd(false)}
+              >
                 <ShoppingCart className="size-4" />
                 Adicionar ao carrinho
               </Button>
             </div>
             <Button
-              className="mt-2 w-full"
+              className="mt-2 w-full min-w-0"
               size="lg"
               variant="secondary"
               onClick={() => handleAdd(true)}
@@ -402,7 +410,7 @@ function ProductPage() {
               Comprar agora <ArrowRight className="size-4" />
             </Button>
             <Button
-              className="mt-2 w-full"
+              className="mt-2 w-full min-w-0"
               variant="outline"
               onClick={() => {
                 if (!user) {
@@ -419,26 +427,26 @@ function ProductPage() {
               {favoriteQuery.data ? "Remover dos favoritos" : "Favoritar"}
             </Button>
 
-            <ul className="mt-5 space-y-2 text-xs text-muted-foreground">
-              <li className="flex items-center gap-2">
-                <Zap className="size-3.5 text-primary" />{" "}
+            <ul className="mt-5 min-w-0 space-y-2 text-xs text-muted-foreground">
+              <li className="flex min-w-0 items-center gap-2">
+                <Zap className="size-3.5 shrink-0 text-primary" />{" "}
                 {deliveryMode === "manual"
                   ? "Entrega realizada pelo vendedor após a compra"
                   : deliveryMode === "semi"
                     ? "Liberação após o vendedor confirmar o envio"
                     : "Liberação automática após confirmação do pagamento"}
               </li>
-              <li className="flex items-center gap-2">
-                <ShieldCheck className="size-3.5 text-primary" /> Compra protegida
+              <li className="flex min-w-0 items-center gap-2">
+                <ShieldCheck className="size-3.5 shrink-0 text-primary" /> Compra protegida
               </li>
-              <li className="flex items-center gap-2">
-                <Download className="size-3.5 text-primary" /> Downloads disponíveis na sua
+              <li className="flex min-w-0 items-center gap-2">
+                <Download className="size-3.5 shrink-0 text-primary" /> Downloads disponíveis na sua
                 biblioteca
               </li>
             </ul>
           </div>
 
-          <div className="mt-4 rounded-2xl border border-border bg-card p-5">
+          <div className="mt-4 min-w-0 rounded-2xl border border-border bg-card p-5">
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Vendido por
             </p>
@@ -473,7 +481,7 @@ function ProductPage() {
         </aside>
       </div>
 
-      <section className="mt-14">
+      <section className="mt-14 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl font-bold">Avaliações da comunidade</h2>
           <span className="text-xs text-muted-foreground">
@@ -481,10 +489,10 @@ function ProductPage() {
           </span>
         </div>
 
-        <div className="mt-5 grid gap-6 lg:grid-cols-[0.85fr_1.15fr]">
+        <div className="mt-5 grid min-w-0 gap-6 lg:grid-cols-[0.85fr_1.15fr]">
           <ReviewForm product={product} />
 
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             {reviewsQuery.isLoading && <LoadingBlock label="Carregando avaliações..." />}
             {reviewsQuery.data && reviewsQuery.data.length === 0 && (
               <EmptyState
@@ -494,18 +502,21 @@ function ProductPage() {
               />
             )}
             {reviewsQuery.data?.map((review) => (
-              <article key={review.id} className="rounded-2xl border border-border bg-card p-4">
+              <article
+                key={review.id}
+                className="min-w-0 rounded-2xl border border-border bg-card p-4"
+              >
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="grid size-8 place-items-center rounded-lg bg-muted text-xs font-bold">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-xs font-bold">
                       {initials(
                         review.public_profiles?.display_name ??
                           review.public_profiles?.username ??
                           "L",
                       )}
                     </span>
-                    <div>
-                      <p className="text-sm font-semibold">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">
                         {review.public_profiles?.display_name ??
                           review.public_profiles?.username ??
                           "Jogador"}
@@ -524,9 +535,11 @@ function ProductPage() {
                     ))}
                   </div>
                 </div>
-                {review.title && <p className="mt-3 text-sm font-semibold">{review.title}</p>}
+                {review.title && (
+                  <p className="mt-3 break-words text-sm font-semibold">{review.title}</p>
+                )}
                 {review.comment && (
-                  <p className="mt-1 text-sm text-muted-foreground">{review.comment}</p>
+                  <p className="mt-1 break-words text-sm text-muted-foreground">{review.comment}</p>
                 )}
               </article>
             ))}
@@ -535,9 +548,9 @@ function ProductPage() {
       </section>
 
       {relatedQuery.data && relatedQuery.data.length > 0 && (
-        <section className="mt-14">
+        <section className="mt-14 min-w-0">
           <h2 className="font-display text-xl font-bold">Você também pode gostar</h2>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-5 grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {relatedQuery.data
               .filter((item) => item.id !== product.id)
               .slice(0, 4)
@@ -553,9 +566,9 @@ function ProductPage() {
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface/60 px-3 py-2">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-right text-xs font-medium">{value}</dd>
+    <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border/70 bg-surface/60 px-3 py-2">
+      <dt className="min-w-0 text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words text-right text-xs font-medium">{value}</dd>
     </div>
   );
 }
@@ -595,7 +608,7 @@ function ReviewForm({ product }: { product: Product }) {
 
   if (!user) {
     return (
-      <div className="rounded-2xl border border-dashed border-border bg-surface/40 p-6">
+      <div className="min-w-0 rounded-2xl border border-dashed border-border bg-surface/40 p-6">
         <h3 className="font-display text-base font-semibold">Avalie este produto</h3>
         <p className="mt-1 text-sm text-muted-foreground">
           Entre na sua conta para publicar uma avaliação verificada.
@@ -610,7 +623,7 @@ function ReviewForm({ product }: { product: Product }) {
   }
 
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-border bg-card p-5">
+    <form onSubmit={submit} className="min-w-0 rounded-2xl border border-border bg-card p-5">
       <h3 className="font-display text-base font-semibold">Avalie este produto</h3>
       <div className="mt-3 flex items-center gap-1">
         {[1, 2, 3, 4, 5].map((value) => (

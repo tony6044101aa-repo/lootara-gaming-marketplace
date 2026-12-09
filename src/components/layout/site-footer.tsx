@@ -41,8 +41,8 @@ const LEGAL_LINKS = [
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-border bg-surface/60">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 text-center sm:px-6 lg:grid-cols-[1.4fr_repeat(4,1fr)] lg:text-left lg:px-8">
+    <footer className="w-full max-w-full border-t border-border bg-surface/60">
+      <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-14 text-center sm:px-6 lg:grid-cols-[1.4fr_repeat(4,1fr)] lg:text-left lg:px-8">
         <div className="mx-auto max-w-xs lg:mx-0">
           <LootaraLogo />
           <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
@@ -100,7 +100,7 @@ export function SiteFooter() {
       </div>
 
       <div className="border-t border-border">
-        <div className="mx-auto flex max-w-7xl flex-col items-center gap-2 px-4 py-5 text-center text-xs text-muted-foreground sm:flex-row sm:justify-between sm:px-6 lg:px-8 lg:text-left">
+        <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-2 px-4 py-5 text-center text-xs text-muted-foreground sm:flex-row sm:justify-between sm:px-6 lg:px-8 lg:text-left">
           <p>© {new Date().getFullYear()} LOOTARA. Todos os direitos reservados.</p>
           <p>Mods, games e produtos digitais em um só lugar.</p>
         </div>
