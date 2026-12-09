@@ -73,24 +73,28 @@ function asNumber(value: unknown): number {
 }
 
 function extractCover(account: Record<string, unknown>): string | null {
+  const httpUrl = (value: unknown): string | null =>
+    typeof value === "string" && /^https?:\/\//i.test(value) ? value : null;
+
   const images = account["images"];
-  if (typeof images === "string" && images) return images;
+  const directString = httpUrl(images);
+  if (directString) return directString;
   if (Array.isArray(images)) {
     for (const item of images) {
-      if (typeof item === "string" && item) return item;
+      const fromString = httpUrl(item);
+      if (fromString) return fromString;
       const record = asRecord(item);
-      const url = record["url"] ?? record["src"];
-      if (typeof url === "string" && url) return url;
+      const url = httpUrl(record["url"] ?? record["src"]);
+      if (url) return url;
     }
     return null;
   }
   const record = asRecord(images);
   for (const key of ["cover", "url", "image"]) {
-    const value = record[key];
-    if (typeof value === "string" && value) return value;
+    const url = httpUrl(record[key]);
+    if (url) return url;
   }
-  const direct = account["cover"] ?? account["image"] ?? account["thumbnail"];
-  return typeof direct === "string" && direct ? direct : null;
+  return httpUrl(account["cover"] ?? account["image"] ?? account["thumbnail"]);
 }
 
 function normalizeAccount(raw: unknown): LegasAccountSummary | null {
@@ -461,7 +465,7 @@ export const importLegasAccount = createServerFn({ method: "POST" })
 async function runLegasSync(
   admin: SupabaseClient,
   userId: string,
-  data: { game: string; limit: number; markupPercent: number },
+  data: { game: string; limit: number; markupPercent: number; startPage?: number },
 ) {
   const { sellerId, storeId } = await ensureAdminStore(admin, userId);
   const { categoryId, platformId } = await resolveGameTaxonomy(admin, data.game);
@@ -469,8 +473,12 @@ async function runLegasSync(
   const perPage = Math.min(50, data.limit);
   const pages = Math.ceil(data.limit / perPage);
   const collected: LegasAccountSummary[] = [];
+  const startPage = Math.max(1, Math.trunc(data.startPage ?? 1) || 1);
+  let lastFetchedPage = startPage - 1;
+  let exhausted = false;
 
-  for (let page = 1; page <= pages && collected.length < data.limit; page += 1) {
+  for (let page = startPage; page < startPage + pages && collected.length < data.limit; page += 1) {
+    lastFetchedPage = page;
     const params = new URLSearchParams({
       game: data.game,
       page: String(page),
@@ -483,7 +491,10 @@ async function runLegasSync(
       if (normalized && normalized.priceCents > 0) collected.push(normalized);
       if (collected.length >= data.limit) break;
     }
-    if (payload["hasMore"] === false) break;
+    if (payload["hasMore"] === false) {
+      exhausted = true;
+      break;
+    }
   }
 
   const itemIds = collected.map((item) => item.item_id);
@@ -530,6 +541,7 @@ async function runLegasSync(
     imported,
     skipped,
     failed,
+    nextPage: exhausted ? 1 : lastFetchedPage + 1,
   };
 }
 
@@ -553,7 +565,21 @@ export const syncLegasCatalog = createServerFn({ method: "POST" })
     return runLegasSync(admin, context.userId, data);
   });
 
-const AUTO_SYNC_GAMES = ["steam", "valorant", "fortnite", "roblox"] as const;
+const AUTO_SYNC_GAMES = [
+  "steam",
+  "valorant",
+  "fortnite",
+  "roblox",
+  "league-of-legends",
+  "genshin-impact",
+  "clash-royale",
+  "brawl-stars",
+  "rocket-league",
+  "epic-games",
+  "ea",
+  "ubisoft",
+  "valorant-nfa",
+] as const;
 const AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000;
 
 /**
@@ -602,11 +628,30 @@ export const maybeAutoSyncLegas = createServerFn({ method: "GET" }).handler(asyn
     let skipped = 0;
     let failed = 0;
     for (const game of AUTO_SYNC_GAMES) {
+      const cursorKey = `legas_cursor_${game}`;
+      const { data: cursorSetting } = await admin
+        .from("settings")
+        .select("value")
+        .eq("key", cursorKey)
+        .maybeSingle();
+      const cursorParsed = Number(asString(cursorSetting?.value));
+      const startPage =
+        Number.isFinite(cursorParsed) && cursorParsed > 0 ? Math.trunc(cursorParsed) : 1;
+
       const result = await runLegasSync(admin, adminUserId, {
         game,
         limit: 25,
         markupPercent: 20,
+        startPage,
       });
+
+      await admin
+        .from("settings")
+        .upsert(
+          { key: cursorKey, value: String(result.nextPage), is_public: false },
+          { onConflict: "key" },
+        );
+
       imported += result.imported;
       skipped += result.skipped;
       failed += result.failed;

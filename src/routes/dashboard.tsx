@@ -1,14 +1,5 @@
 import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
-import {
-  Download,
-  Heart,
-  LayoutDashboard,
-  LogIn,
-  ReceiptText,
-  Shield,
-  Store,
-  Wallet,
-} from "lucide-react";
+import { Download, Heart, LayoutDashboard, LogIn, ReceiptText, Store, Wallet } from "lucide-react";
 
 import { EmptyState, LoadingBlock, StatusBadge } from "@/components/shared/ui-bits";
 import { Button } from "@/components/ui/button";
@@ -38,7 +29,7 @@ const LINKS = [
 ] as const;
 
 export function DashboardLayout() {
-  const { user, loading, roles, isSeller, isAdmin } = useAuth();
+  const { user, loading, roles, isSeller } = useAuth();
 
   if (loading) {
     return (
@@ -101,14 +92,14 @@ export function DashboardLayout() {
             </div>
           </div>
 
-          <nav className="mt-3 space-y-1 rounded-2xl border border-border bg-card p-2">
+          <nav className="mt-3 flex gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-2 lg:block lg:space-y-1">
             {LINKS.map((link) => (
               <Link
                 key={link.to}
                 to={link.to}
                 activeOptions={{ exact: "exact" in link ? link.exact : false }}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground",
+                  "flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground",
                 )}
                 activeProps={{ className: "bg-primary/10 text-primary" }}
               >
@@ -118,31 +109,22 @@ export function DashboardLayout() {
             ))}
             {isSeller && (
               <>
-                <div className="my-2 h-px bg-border" />
+                <div className="my-2 hidden h-px bg-border lg:block" />
                 <Link
                   to="/seller"
-                  className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                  className="flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
                   activeProps={{ className: "bg-primary/10 text-primary" }}
                 >
                   <Store className="size-4" /> Minha loja
                 </Link>
                 <Link
                   to="/dashboard/withdrawals"
-                  className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                  className="flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
                   activeProps={{ className: "bg-primary/10 text-primary" }}
                 >
                   <Wallet className="size-4" /> Saques
                 </Link>
               </>
-            )}
-            {isAdmin && (
-              <Link
-                to="/admin"
-                className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition hover:bg-accent hover:text-foreground"
-                activeProps={{ className: "bg-primary/10 text-primary" }}
-              >
-                <Shield className="size-4" /> Administração
-              </Link>
             )}
           </nav>
 

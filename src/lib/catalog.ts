@@ -202,6 +202,7 @@ export async function fetchSellerDashboard(userId: string): Promise<SellerDashbo
       .from("products")
       .select(PRODUCT_SELECT)
       .eq("seller_id", seller.id)
+      .neq("external_source", "legas")
       .order("created_at", { ascending: false }),
     db
       .from("seller_payouts")
@@ -305,9 +306,21 @@ export async function fetchSellerSales(sellerId: string) {
     .select("*, orders(order_number, status, created_at, buyer_id)")
     .eq("seller_id", sellerId)
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(100);
   if (error) throw new Error(error.message);
-  return data ?? [];
+  const rows = data ?? [];
+  if (rows.length === 0) return rows;
+
+  const { data: supplierProducts } = await db
+    .from("products")
+    .select("id")
+    .in(
+      "id",
+      rows.map((row) => row.product_id),
+    )
+    .eq("external_source", "legas");
+  const supplierIds = new Set(((supplierProducts ?? []) as { id: string }[]).map((row) => row.id));
+  return rows.filter((row) => !supplierIds.has(row.product_id)).slice(0, 50);
 }
 
 export async function fetchSellerCommissions(sellerId: string) {

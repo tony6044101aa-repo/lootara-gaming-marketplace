@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Gamepad2, Plus, ShoppingCart, Star } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 export function ProductCard({ product, className }: { product: Product; className?: string }) {
   const { add } = useCart();
+  const [imageError, setImageError] = useState(false);
   const discount = discountPercent(product.price_cents, product.compare_at_cents);
   const isFree = product.price_cents === 0;
 
@@ -46,11 +48,12 @@ export function ProductCard({ product, className }: { product: Product; classNam
         params={{ slug: product.slug }}
         className="relative block aspect-[16/10] overflow-hidden bg-surface"
       >
-        {product.thumbnail_url ? (
+        {product.thumbnail_url && !imageError ? (
           <img
             src={product.thumbnail_url}
-            alt={product.name}
+            alt=""
             loading="lazy"
+            onError={() => setImageError(true)}
             className="size-full object-cover transition duration-500 group-hover:scale-105"
           />
         ) : (

@@ -5,7 +5,6 @@ import {
   LogOut,
   Menu,
   Search,
-  Shield,
   ShoppingCart,
   Store,
   User,
@@ -31,7 +30,7 @@ const NAV = [
 
 export function SiteHeader() {
   const navigate = useNavigate();
-  const { user, loading, isAdmin, isSeller, signOut } = useAuth();
+  const { user, loading, isSeller, signOut } = useAuth();
   const { count } = useCart();
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -139,13 +138,6 @@ export function SiteHeader() {
                 />
                 {isSeller && (
                   <MenuLink to="/seller" icon={<Store className="size-4" />} label="Minha loja" />
-                )}
-                {isAdmin && (
-                  <MenuLink
-                    to="/admin"
-                    icon={<Shield className="size-4" />}
-                    label="Administração"
-                  />
                 )}
                 <div className="my-1 h-px bg-border" />
                 <button

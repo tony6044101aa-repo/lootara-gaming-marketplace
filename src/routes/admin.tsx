@@ -36,8 +36,8 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Administração — LOOTARA" },
-      { name: "description", content: "Painel administrativo da LOOTARA." },
+      { title: "Central LOOTARA" },
+      { name: "description", content: "Central operacional da LOOTARA." },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -147,7 +147,7 @@ function AdminPage() {
       const { error } = await db.rpc("process_payout", {
         p_payout_id: id,
         p_approve: approve,
-        p_reason: approve ? null : "Revisão manual do administrador",
+        p_reason: approve ? null : "Revisão manual",
       } as never);
       if (error) throw new Error(error.message);
     },
@@ -201,8 +201,8 @@ function AdminPage() {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16">
         <EmptyState
-          title="Entre para acessar a administração"
-          description="Esta área é restrita a administradores da LOOTARA."
+          title="Entre para continuar"
+          description="Esta área é restrita."
           icon={ShieldAlert}
           action={{ label: "Entrar", to: "/login" }}
         />
@@ -215,7 +215,7 @@ function AdminPage() {
       <div className="mx-auto max-w-3xl px-4 py-16">
         <EmptyState
           title="Acesso restrito"
-          description="Sua conta não possui o papel de administrador. Fale com a equipe LOOTARA se precisar de acesso."
+          description="Sua conta não tem acesso a esta área."
           icon={ShieldAlert}
           action={{ label: "Voltar ao início", to: "/" }}
         />
@@ -226,9 +226,9 @@ function AdminPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <PageHeader
-        eyebrow="Administração"
+        eyebrow="LOOTARA"
         title="Central de controle LOOTARA"
-        description="Gerencie vendedores, produtos, pedidos e solicitações de saque. Todas as ações são registradas pelas políticas de administrador."
+        description="Gerencie vendedores, produtos, pedidos e solicitações de saque."
         actions={
           <Button asChild variant="outline">
             <Link to="/marketplace">Ver marketplace</Link>
@@ -311,7 +311,7 @@ function AdminPage() {
 
       <div className="mt-4 rounded-2xl border border-border bg-card">
         {adminQuery.isLoading ? (
-          <LoadingBlock label="Carregando dados administrativos..." />
+          <LoadingBlock label="Carregando dados..." />
         ) : tab === "payouts" ? (
           <PayoutsTable
             payouts={filteredPayouts}

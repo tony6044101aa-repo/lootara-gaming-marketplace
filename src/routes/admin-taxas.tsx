@@ -166,7 +166,7 @@ function AdminTaxesPage() {
       <div className="mx-auto max-w-3xl px-4 py-16">
         <EmptyState
           title="Painel ainda não ativado"
-          description="Esta conta foi identificada, mas o acesso administrativo ainda precisa ser ativado para ela."
+          description="Esta conta foi identificada, mas o acesso ainda precisa ser ativado para ela."
           icon={Coins}
         />
       </div>

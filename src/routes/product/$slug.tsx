@@ -83,6 +83,7 @@ function ProductPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [quantity, setQuantity] = useState(1);
+  const [imageError, setImageError] = useState(false);
 
   const reviewsQuery = useQuery({
     queryKey: ["reviews", product?.id],
@@ -217,10 +218,11 @@ function ProductPage() {
       <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
         <div>
           <div className="relative aspect-[16/10] overflow-hidden rounded-3xl border border-border bg-surface">
-            {product.thumbnail_url ? (
+            {product.thumbnail_url && !imageError ? (
               <img
                 src={product.thumbnail_url}
-                alt={product.name}
+                alt=""
+                onError={() => setImageError(true)}
                 className="size-full object-cover"
               />
             ) : (
@@ -244,7 +246,10 @@ function ProductPage() {
                 <img
                   key={image}
                   src={image}
-                  alt={`${product.name} — captura`}
+                  alt=""
+                  onError={(event) => {
+                    event.currentTarget.style.display = "none";
+                  }}
                   className="aspect-video w-full rounded-xl border border-border object-cover"
                   loading="lazy"
                 />

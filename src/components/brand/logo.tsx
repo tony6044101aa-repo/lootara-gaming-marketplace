@@ -82,7 +82,7 @@ export function LootaraLogo({ compact = false }: { compact?: boolean }) {
         onError={() => setImageState("missing")}
         className={
           useImage
-            ? "h-12 w-auto max-w-[220px] object-contain mix-blend-screen transition group-hover:opacity-90"
+            ? "h-11 w-auto max-w-[150px] object-contain mix-blend-screen transition group-hover:opacity-90 sm:h-12 sm:max-w-[220px]"
             : "pointer-events-none absolute h-px w-px opacity-0"
         }
       />
