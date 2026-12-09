@@ -144,7 +144,8 @@
     min-height: 100vh;
     overflow-x: clip;
     overscroll-behavior-x: none;
-    touch-action: manipulation;
+    /* Allow vertical/horizontal panning, but not pinch-zoom gestures on the page. */
+    touch-action: pan-x pan-y;
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
