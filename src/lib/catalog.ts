@@ -320,7 +320,15 @@ export async function fetchSellerSales(sellerId: string) {
     )
     .eq("external_source", "legas");
   const supplierIds = new Set(((supplierProducts ?? []) as { id: string }[]).map((row) => row.id));
-  return rows.filter((row) => !supplierIds.has(row.product_id)).slice(0, 50);
+  // Supplier products stay out of the seller account, except manual items
+  // still awaiting delivery (the platform seller must confirm those).
+  return rows
+    .filter(
+      (row) =>
+        !supplierIds.has(row.product_id) ||
+        (row as { delivery_status?: string }).delivery_status === "awaiting_seller",
+    )
+    .slice(0, 50);
 }
 
 export async function fetchSellerCommissions(sellerId: string) {

@@ -565,6 +565,168 @@ export const syncLegasCatalog = createServerFn({ method: "POST" })
     return runLegasSync(admin, context.userId, data);
   });
 
+type LegasCombo = {
+  slug: string;
+  name: string;
+  tagline?: string | undefined;
+  description?: string | undefined;
+  app_ids?: number[];
+  price?: number;
+  comparePrice?: number | undefined;
+  gamesCount?: number | undefined;
+  imageUrl?: string | undefined;
+  active?: boolean;
+};
+
+function extractLegasCombos(html: string): LegasCombo[] {
+  const decoded = html
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
+
+  const parseBrl = (value: string) => Number(value.replace(/\./g, "").replace(",", "."));
+
+  const combos: LegasCombo[] = [];
+  const headingPattern = /<h2[^>]*>([^<]+)<\/h2>/g;
+  let match: RegExpExecArray | null;
+  while ((match = headingPattern.exec(decoded)) !== null) {
+    const name = match[1]?.trim() ?? "";
+    if (!name) continue;
+
+    const tail = decoded.slice(match.index, match.index + 1500);
+    const prices = [...tail.matchAll(/R\$\s*([\d.,]+)/g)]
+      .map((m) => (m[1] ? parseBrl(m[1]) : 0))
+      .filter((value) => Number.isFinite(value) && value > 0);
+    const salePrice = prices[1] ?? prices[0];
+    if (!salePrice || salePrice <= 0) continue;
+
+    const before = decoded.slice(Math.max(0, match.index - 2500), match.index);
+    const gamesMatches = [...before.matchAll(/<span class="ds-num">(\d+)<\/span>\s*jogos/g)];
+    const lastGameMatch = gamesMatches[gamesMatches.length - 1];
+    const gamesCount = lastGameMatch?.[1] ? Number(lastGameMatch[1]) : undefined;
+    const imageMatches = [...before.matchAll(/<img src="(https:\/\/[^"]*steamstatic\.com[^"]*)"/g)];
+    const lastImageMatch = imageMatches[imageMatches.length - 1];
+    const imageUrl = lastImageMatch?.[1];
+    const taglineMatch = tail.match(/<p[^>]*>([^<]+)<\/p>/);
+
+    combos.push({
+      slug: slugify(name),
+      name,
+      tagline: taglineMatch?.[1]?.trim(),
+      description: taglineMatch?.[1]?.trim(),
+      app_ids: [],
+      price: salePrice,
+      comparePrice: prices[0] && prices[0] > salePrice ? prices[0] : undefined,
+      gamesCount,
+      imageUrl,
+    });
+  }
+
+  return combos;
+}
+
+async function syncLegasCombos(admin: SupabaseClient, userId: string) {
+  const html = await fetch("https://legasforn.com.br/steam-keys/combos", {
+    headers: { "User-Agent": "LOOTARA/1.0.0 (support@lootara.com)", Accept: "text/html" },
+  }).then((response) => response.text());
+  const combos = extractLegasCombos(html).filter(
+    (combo) =>
+      combo.slug &&
+      combo.name &&
+      typeof combo.price === "number" &&
+      combo.price > 0 &&
+      combo.active !== false,
+  );
+  if (combos.length === 0) return { imported: 0, skipped: 0, failed: 0 };
+
+  const { sellerId, storeId } = await ensureAdminStore(admin, userId);
+  const category = (
+    await admin.from("product_categories").select("id").eq("slug", "steam").maybeSingle()
+  ).data as { id: string } | null;
+  const platform = (
+    await admin.from("game_platforms").select("id").eq("slug", "steam").maybeSingle()
+  ).data as { id: string } | null;
+
+  const markupPercent = 20;
+  let imported = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  for (const combo of combos) {
+    const externalItemId = `combo:${combo.slug}`;
+    const basePriceCents = Math.round((combo.price ?? 0) * 100);
+    const salePriceCents = Math.round(basePriceCents * (1 + markupPercent / 100));
+    const firstAppId = (combo.app_ids ?? []).find((id) => typeof id === "number");
+    const thumbnailUrl =
+      combo.imageUrl && /^https?:\/\//i.test(combo.imageUrl)
+        ? combo.imageUrl
+        : firstAppId
+          ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${firstAppId}/library_600x900.jpg`
+          : null;
+
+    try {
+      const { data: existing } = await admin
+        .from("products")
+        .select("id")
+        .eq("external_item_id", externalItemId)
+        .maybeSingle();
+
+      if (existing) {
+        await admin
+          .from("products")
+          .update({ price_cents: salePriceCents, thumbnail_url: thumbnailUrl })
+          .eq("id", (existing as { id: string }).id);
+        skipped += 1;
+        continue;
+      }
+
+      const slug = `${slugify(combo.name) || "combo"}-${combo.slug}`.slice(0, 120);
+      const { error: insertError } = await admin.from("products").insert({
+        seller_id: sellerId,
+        store_id: storeId,
+        category_id: category?.id ?? null,
+        platform_id: platform?.id ?? null,
+        type: "game",
+        status: "active",
+        name: combo.name.slice(0, 120),
+        slug,
+        short_description: combo.tagline?.slice(0, 300) || null,
+        description: combo.description?.slice(0, 4000) || combo.tagline?.slice(0, 4000) || null,
+        thumbnail_url: thumbnailUrl,
+        price_cents: salePriceCents,
+        compare_at_cents:
+          combo.comparePrice && combo.comparePrice > 0
+            ? Math.round(combo.comparePrice * 100 * (1 + markupPercent / 100))
+            : null,
+        delivery_mode: "manual",
+        external_source: "legas",
+        external_game: "steam-combos",
+        external_item_id: externalItemId,
+        external_base_price_cents: basePriceCents,
+        currency: "BRL",
+        stock_quantity: null,
+        tags: ["steam", "combo", ...(combo.app_ids ?? []).slice(0, 6).map(String)],
+        metadata: {
+          supplier: "legas",
+          comboSlug: combo.slug,
+          appIds: combo.app_ids ?? [],
+          gamesCount: combo.gamesCount ?? (combo.app_ids ?? []).length,
+          markupPercent,
+          basePriceCents,
+        },
+        published_at: new Date().toISOString(),
+      });
+      if (insertError) throw insertError;
+      imported += 1;
+    } catch (error) {
+      failed += 1;
+      console.error("[legas] Falha ao importar combo:", combo.slug, error);
+    }
+  }
+
+  return { imported, skipped, failed };
+}
+
 const AUTO_SYNC_GAMES = [
   "steam",
   "valorant",
@@ -655,6 +817,16 @@ export const maybeAutoSyncLegas = createServerFn({ method: "GET" }).handler(asyn
       imported += result.imported;
       skipped += result.skipped;
       failed += result.failed;
+    }
+
+    try {
+      const comboResult = await syncLegasCombos(admin, adminUserId);
+      imported += comboResult.imported;
+      skipped += comboResult.skipped;
+      failed += comboResult.failed;
+    } catch (error) {
+      failed += 1;
+      console.error("[legas] Falha na sincronização de combos:", error);
     }
 
     return { skipped: false, imported, skippedCount: skipped, failed };
