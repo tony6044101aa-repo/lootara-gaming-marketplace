@@ -67,8 +67,8 @@ export function DashboardLayout() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
-        <aside className="lg:sticky lg:top-24 lg:self-start">
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[240px_1fr]">
+        <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-2xl border border-border bg-card p-5">
             <div className="flex items-center gap-3">
               <span className="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-primary to-secondary font-display text-base font-bold text-primary-foreground">
@@ -92,7 +92,7 @@ export function DashboardLayout() {
             </div>
           </div>
 
-          <nav className="mt-3 flex gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-2 lg:block lg:space-y-1">
+          <nav className="mt-3 flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-2 lg:block lg:space-y-1">
             {LINKS.map((link) => (
               <Link
                 key={link.to}
