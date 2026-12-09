@@ -455,7 +455,7 @@ function ProductPage() {
                 <img
                   src={product.seller_stores.logo_url}
                   alt={product.seller_stores.name}
-                  className="size-11 rounded-xl object-cover"
+                  className="size-11 shrink-0 rounded-xl object-cover object-center"
                 />
               ) : (
                 <span className="grid size-11 place-items-center rounded-xl bg-gradient-to-br from-primary/20 to-secondary/20 font-display text-sm font-bold text-primary">

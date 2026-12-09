@@ -49,6 +49,7 @@ import {
   PIX_PAYOUT_FEE_BPS,
 } from "@/lib/fees";
 import { formatBRL, formatDate, slugify } from "@/lib/format";
+import { processLogoFile } from "@/lib/image-process";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/seller")({
@@ -1124,8 +1125,25 @@ function StoreSettings({
   const [logoUrl, setLogoUrl] = useState(store?.logo_url ?? "");
   const [bannerUrl, setBannerUrl] = useState(store?.banner_url ?? "");
   const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [processingLogo, setProcessingLogo] = useState(false);
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+
+  async function handleLogoFiles(files: File[]) {
+    const file = files[0] ?? null;
+    if (!file) {
+      setLogoFile(null);
+      return;
+    }
+    // Trim borders and center-crop to a square so the logo fills the
+    // square profile box centered, with no empty margins.
+    setProcessingLogo(true);
+    try {
+      setLogoFile(await processLogoFile(file));
+    } finally {
+      setProcessingLogo(false);
+    }
+  }
 
   async function uploadStoreImage(file: File, kind: "logo" | "banner") {
     const extension =
@@ -1205,11 +1223,15 @@ function StoreSettings({
           <span className="mb-1 block text-xs text-muted-foreground">Logo da loja</span>
           <Dropzone
             files={logoFile ? [logoFile] : []}
-            onFiles={(next) => setLogoFile(next[0] ?? null)}
+            onFiles={handleLogoFiles}
             accept="image/png,image/jpeg,image/webp,image/gif"
             previewUrl={logoUrl.trim() || null}
             title="Solte a logo aqui"
-            hint="Arraste ou clique para escolher"
+            hint={
+              processingLogo
+                ? "Recortando e centralizando…"
+                : "Arraste ou clique para escolher. Recortamos e centralizamos automaticamente."
+            }
             className="aspect-square [&>div:first-child]:size-full"
           />
           <input

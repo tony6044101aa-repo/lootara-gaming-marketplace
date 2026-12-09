@@ -327,7 +327,7 @@ function HomePage() {
                     <img
                       src={store.logo_url}
                       alt={store.name}
-                      className="size-12 rounded-xl object-cover"
+                      className="size-12 shrink-0 rounded-xl object-cover object-center"
                     />
                   ) : (
                     <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary/20 to-secondary/20 text-primary">

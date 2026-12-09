@@ -131,33 +131,34 @@ function StorePage() {
         </div>
 
         <div className="relative mx-auto max-w-7xl px-4 pb-10 pt-16 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-end gap-5">
-            <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-primary/30 bg-surface font-display text-2xl font-bold text-primary shadow-[0_18px_50px_-24px_rgba(124,255,78,0.6)]">
+          <div className="flex flex-col items-center text-center">
+            <div className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-3xl border border-primary/30 bg-surface font-display text-3xl font-bold text-primary shadow-[0_18px_50px_-24px_rgba(124,255,78,0.6)] sm:size-28">
               {store.logo_url ? (
-                <img src={store.logo_url} alt={store.name} className="size-full object-cover" />
+                <img
+                  src={store.logo_url}
+                  alt={store.name}
+                  className="size-full object-cover object-center"
+                />
               ) : (
                 initials(store.name)
               )}
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge className="border-0 bg-primary/15 text-primary">
-                  <BadgeCheck className="mr-1 size-3" /> Criador independente
-                </Badge>
-                <Badge variant="secondary" className="border-0 bg-background/70 backdrop-blur">
-                  <Star className="mr-1 size-3 fill-amber-300 text-amber-300" />
-                  {averageRating.toFixed(1)}
-                </Badge>
-              </div>
-              <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-                {store.name}
-              </h1>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                {store.description ||
-                  "Loja oficial de um criador independente no universo LOOTARA."}
-              </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <Badge className="border-0 bg-primary/15 text-primary">
+                <BadgeCheck className="mr-1 size-3" /> Criador independente
+              </Badge>
+              <Badge variant="secondary" className="border-0 bg-background/70 backdrop-blur">
+                <Star className="mr-1 size-3 fill-amber-300 text-amber-300" />
+                {averageRating.toFixed(1)}
+              </Badge>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <h1 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">
+              {store.name}
+            </h1>
+            <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              {store.description || "Loja oficial de um criador independente no universo LOOTARA."}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
               <Button variant="outline" onClick={share}>
                 <Share2 className="size-4" /> Compartilhar
               </Button>

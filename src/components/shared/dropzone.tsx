@@ -112,24 +112,28 @@ export function Dropzone({
             <img
               src={imagePreview}
               alt=""
-              className="absolute inset-0 size-full object-cover opacity-70"
+              className="absolute inset-0 size-full object-cover object-center"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/30 to-transparent" />
+            {dragging ? (
+              <div className="absolute inset-0 bg-background/70" aria-hidden="true" />
+            ) : null}
           </>
         ) : null}
 
-        <div className="relative flex flex-col items-center">
-          <span className="grid size-11 place-items-center rounded-2xl bg-primary/15 text-primary">
-            {icon ??
-              (multiple ? <UploadCloud className="size-5" /> : <ImagePlus className="size-5" />)}
-          </span>
-          <p className="mt-3 text-sm font-semibold">{title}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {dragging
-              ? "Solte aqui dentro"
-              : (hint ?? "Arraste um arquivo ou clique para escolher")}
-          </p>
-        </div>
+        {(!imagePreview || dragging) && (
+          <div className="relative flex flex-col items-center">
+            <span className="grid size-11 place-items-center rounded-2xl bg-primary/15 text-primary">
+              {icon ??
+                (multiple ? <UploadCloud className="size-5" /> : <ImagePlus className="size-5" />)}
+            </span>
+            <p className="mt-3 text-sm font-semibold">{title}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {dragging
+                ? "Solte aqui dentro"
+                : (hint ?? "Arraste um arquivo ou clique para escolher")}
+            </p>
+          </div>
+        )}
 
         <input
           ref={inputRef}
