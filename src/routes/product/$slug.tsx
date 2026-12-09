@@ -373,7 +373,10 @@ function ProductPage() {
               </p>
             )}
 
-            {product.external_source === "topix" && <RobuxRequirementsNotice className="mt-3" />}
+            {product.external_source === "topix" &&
+              (/roblox/i.test(product.external_game ?? "") || /robux/i.test(product.name)) && (
+                <RobuxRequirementsNotice className="mt-3" />
+              )}
 
             <div className="mt-4 flex flex-col items-stretch gap-2 min-[480px]:flex-row min-[480px]:items-center">
               <div className="mx-auto flex shrink-0 items-center rounded-xl border border-border min-[480px]:mx-0">

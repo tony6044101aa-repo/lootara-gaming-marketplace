@@ -77,13 +77,14 @@ export const Route = createFileRoute("/api/topix/webhook")({
         const admin = supabaseAdmin as unknown as SupabaseClient;
         const { data: item } = await admin
           .from("order_items")
-          .select("id, order_id, quantity, delivery_status")
+          .select("id, order_id, product_id, quantity, delivery_status")
           .eq("id", parsedReference.orderItemId)
           .maybeSingle();
         if (!item) return Response.json({ error: "Item não encontrado." }, { status: 404 });
         const itemRow = item as {
           id: string;
           order_id: string;
+          product_id: string;
           quantity: number;
           delivery_status: string;
         };
@@ -107,8 +108,44 @@ export const Route = createFileRoute("/api/topix/webhook")({
           const tracking = parseTopixTracking(
             (topup as { provider_ref?: unknown } | null)?.provider_ref,
           );
-          if (!tracking.deliveredUnits.includes(parsedReference.unit)) {
+          const newlyDelivered = !tracking.deliveredUnits.includes(parsedReference.unit);
+          if (newlyDelivered) {
             tracking.deliveredUnits.push(parsedReference.unit);
+          }
+
+          // Gift cards are delivered as voucher codes: fetch the code from the
+          // supplier and store it as the product's digital key.
+          if (newlyDelivered) {
+            const { data: product } = await admin
+              .from("products")
+              .select("metadata")
+              .eq("id", itemRow.product_id)
+              .maybeSingle();
+            const productMetadata = (product?.metadata ?? {}) as Record<string, unknown>;
+            const supplierOrderId = tracking.orders[parsedReference.unit - 1];
+            if (productMetadata["isGiftCard"] && supplierOrderId) {
+              try {
+                const { trackTopixOrder } = await import("@/lib/topix.server");
+                const tracked = await trackTopixOrder(supplierOrderId);
+                const voucher = String(
+                  tracked["voucher"] ?? tracked["code"] ?? tracked["voucher_code"] ?? "",
+                ).trim();
+                if (voucher) {
+                  const { error: keyError } = await admin
+                    .from("digital_keys")
+                    .insert({ product_id: itemRow.product_id, key_value: voucher });
+                  if (keyError) console.error("[topix] Falha ao salvar voucher:", keyError);
+                } else {
+                  console.warn(
+                    "[topix] Gift card sem voucher no rastreio:",
+                    supplierOrderId,
+                    tracked,
+                  );
+                }
+              } catch (error) {
+                console.error("[topix] Falha ao consultar voucher do gift card:", error);
+              }
+            }
           }
 
           if (tracking.deliveredUnits.length < quantity) {
@@ -127,27 +164,71 @@ export const Route = createFileRoute("/api/topix/webhook")({
                 .eq("id", itemRow.order_id)
                 .maybeSingle();
               const metadata = (orderRow?.metadata ?? {}) as Record<string, unknown>;
-              const playerId = String(metadata["player_id"] ?? metadata["userid"] ?? "").trim();
-              if (playerId) {
-                await admin.from("topups").insert({
-                  order_item_id: itemRow.id,
-                  player_id: playerId,
-                  server: String(metadata["serverid"] ?? metadata["server"] ?? "").trim() || null,
-                  status: "processing",
-                  provider_ref: serializeTopixTracking(tracking),
-                });
-              }
+              const fieldsByGame = (metadata["topup"] ?? {}) as Record<
+                string,
+                Record<string, unknown>
+              >;
+              const { data: productRow } = await admin
+                .from("products")
+                .select("external_game")
+                .eq("id", itemRow.product_id)
+                .maybeSingle();
+              const game = String(productRow?.external_game ?? "");
+              const entry = fieldsByGame[game] ?? {};
+              const playerId = String(
+                entry["userid"] ?? metadata["player_id"] ?? metadata["userid"] ?? "",
+              ).trim();
+              await admin.from("topups").insert({
+                order_item_id: itemRow.id,
+                player_id: playerId || "gift-card",
+                server:
+                  String(
+                    entry["serverid"] ?? metadata["serverid"] ?? metadata["server"] ?? "",
+                  ).trim() || null,
+                status: "processing",
+                provider_ref: serializeTopixTracking(tracking),
+              });
             }
             return Response.json({ received: true });
           }
 
-          const { error: fulfillError } = await admin.rpc("fulfill_order", {
-            p_order_id: itemRow.order_id,
+          // Deliver only this item: fulfilling the whole order here would
+          // release other items whose supplier orders are still processing.
+          const { error: deliverError } = await admin.rpc("deliver_order_item", {
+            p_order_item_id: itemRow.id,
           });
-          if (fulfillError) {
-            console.error("[topix] fulfill_order falhou:", fulfillError);
+          if (deliverError) {
+            console.error("[topix] deliver_order_item falhou:", deliverError);
             return Response.json({ error: "Falha ao entregar o pedido." }, { status: 500 });
           }
+
+          const { data: remaining } = await admin
+            .from("order_items")
+            .select("id")
+            .eq("order_id", itemRow.order_id)
+            .in("delivery_status", ["pending", "awaiting_seller"])
+            .limit(1);
+          if (!remaining || remaining.length === 0) {
+            const { data: orderRow } = await admin
+              .from("orders")
+              .select("buyer_id, order_number")
+              .eq("id", itemRow.order_id)
+              .maybeSingle();
+            await admin
+              .from("orders")
+              .update({ status: "delivered", delivered_at: new Date().toISOString() })
+              .eq("id", itemRow.order_id);
+            if (orderRow) {
+              await admin.from("notifications").insert({
+                user_id: orderRow.buyer_id,
+                type: "order",
+                title: "Pedido entregue",
+                message: `Seu pedido ${orderRow.order_number} foi entregue.`,
+                link: "/dashboard/orders",
+              });
+            }
+          }
+
           await admin
             .from("topups")
             .update({

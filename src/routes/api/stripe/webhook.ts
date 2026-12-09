@@ -215,14 +215,29 @@ export const Route = createFileRoute("/api/stripe/webhook")({
               .eq("id", orderId)
               .maybeSingle();
             const metadata = (orderRow?.metadata ?? {}) as Record<string, unknown>;
-            const userid = String(metadata["player_id"] ?? metadata["userid"] ?? "").trim();
-            const serverid =
-              String(metadata["serverid"] ?? metadata["server"] ?? "").trim() || null;
+            const fieldsByGame = (metadata["topup"] ?? {}) as Record<
+              string,
+              Record<string, unknown>
+            >;
 
-            if (!userid) {
-              console.error("[stripe] Pedido Topix sem userid no metadata:", orderId);
-              return Response.json({ error: "Falha ao entregar o pedido." }, { status: 500 });
-            }
+            // Per-game delivery data collected at checkout (player id, server,
+            // character name). Older orders stored a single player_id/server.
+            const fieldsFor = (game: string) => {
+              const entry = fieldsByGame[game];
+              const source =
+                entry && typeof entry === "object"
+                  ? entry
+                  : {
+                      userid: metadata["player_id"] ?? metadata["userid"],
+                      serverid: metadata["serverid"] ?? metadata["server"],
+                      charname: metadata["charname"],
+                    };
+              return {
+                userid: String(source["userid"] ?? "").trim(),
+                serverid: String(source["serverid"] ?? "").trim() || null,
+                charname: String(source["charname"] ?? "").trim() || null,
+              };
+            };
 
             const topixGames = [
               ...new Set(
@@ -233,8 +248,11 @@ export const Route = createFileRoute("/api/stripe/webhook")({
             ];
             let invalidTopixUser = false;
             for (const game of topixGames) {
+              const fields = fieldsFor(game);
+              // Gift cards have no player fields; nothing to validate.
+              if (!fields.userid) continue;
               try {
-                await checkTopixUser({ game, userid, serverid });
+                await checkTopixUser({ game, ...fields });
               } catch (error) {
                 if (error instanceof TopixApiError && error.code === "404") {
                   invalidTopixUser = true;
@@ -249,11 +267,12 @@ export const Route = createFileRoute("/api/stripe/webhook")({
 
             if (invalidTopixUser) {
               for (const item of topixItems) {
+                const fields = fieldsFor(productById.get(item.product_id)?.external_game ?? "");
                 await admin.from("topups").upsert(
                   {
                     order_item_id: item.id,
-                    player_id: userid,
-                    server: serverid,
+                    player_id: fields.userid || "gift-card",
+                    server: fields.serverid,
                     status: "failed",
                   },
                   { onConflict: "order_item_id" },
@@ -275,6 +294,7 @@ export const Route = createFileRoute("/api/stripe/webhook")({
               const denom = String(product?.metadata?.["denom"] ?? "").trim();
               if (!product?.external_game || !denom) continue;
 
+              const fields = fieldsFor(product.external_game);
               const quantity = Math.max(1, Math.floor(item.quantity || 1));
               const { data: existingTopup } = await admin
                 .from("topups")
@@ -298,8 +318,8 @@ export const Route = createFileRoute("/api/stripe/webhook")({
               if (!existingTopupRow) {
                 const { error: insertError } = await admin.from("topups").insert({
                   order_item_id: item.id,
-                  player_id: userid,
-                  server: serverid,
+                  player_id: fields.userid || "gift-card",
+                  server: fields.serverid,
                   status: "processing",
                   provider_ref: serializeTopixTracking(tracking),
                 });
@@ -316,8 +336,9 @@ export const Route = createFileRoute("/api/stripe/webhook")({
                     quantity > 1 ? `lootara-${item.id}-${unit}` : `lootara-${item.id}`;
                   const submitted = await submitTopixOrder({
                     game: product.external_game,
-                    userid,
-                    serverid,
+                    userid: fields.userid,
+                    serverid: fields.serverid,
+                    charname: fields.charname,
                     denom,
                     reference,
                   });

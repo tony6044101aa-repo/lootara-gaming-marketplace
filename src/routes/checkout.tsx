@@ -68,6 +68,7 @@ function CheckoutPage() {
   const [server, setServer] = useState("");
   const [region, setRegion] = useState("");
   const [smmLink, setSmmLink] = useState("");
+  const [gameFields, setGameFields] = useState<Record<string, Record<string, string>>>({});
 
   const resumeQuery = useQuery({
     queryKey: ["checkout-order", orderId],
@@ -82,13 +83,14 @@ function CheckoutPage() {
     queryFn: async () => {
       const { data, error } = await db
         .from("products")
-        .select("id, external_game, external_source")
+        .select("id, external_game, external_source, metadata")
         .in("id", cartProductIds);
       if (error) throw new Error(error.message);
       return (data ?? []) as {
         id: string;
         external_game: string | null;
         external_source: string | null;
+        metadata: Record<string, unknown> | null;
       }[];
     },
     enabled: cart.hydrated && cartProductIds.length > 0,
@@ -101,6 +103,50 @@ function CheckoutPage() {
       .filter((row) => row.external_source === "topix")
       .map((row) => row.id),
   );
+
+  // One entry per game in the cart: the supplier asks different fields per game
+  // (player id, server, character name) and gift cards need none.
+  const topixGames = new Map<
+    string,
+    { name: string; fields: string[]; inputs: Record<string, unknown>[] }
+  >();
+  for (const row of externalGamesQuery.data ?? []) {
+    if (row.external_source !== "topix" || !row.external_game || topixGames.has(row.external_game))
+      continue;
+    const meta = (row.metadata ?? {}) as Record<string, unknown>;
+    topixGames.set(row.external_game, {
+      name: typeof meta["gameName"] === "string" ? meta["gameName"] : row.external_game,
+      fields: Array.isArray(meta["fields"])
+        ? (meta["fields"] as unknown[]).map(String)
+        : ["userid"],
+      inputs: Array.isArray(meta["inputDefinitions"])
+        ? (meta["inputDefinitions"] as Record<string, unknown>[])
+        : [],
+    });
+  }
+  const topixGameList = [...topixGames.entries()];
+
+  function topixFieldLabel(game: string, field: string): string {
+    const inputs = topixGames.get(game)?.inputs ?? [];
+    const definition = inputs.find(
+      (input) => String(input["name"] ?? input["field"] ?? input["key"] ?? "") === field,
+    );
+    const label = definition && typeof definition["label"] === "string" ? definition["label"] : "";
+    if (label) return label;
+    if (field === "userid") return "ID ou nome de usuário";
+    if (field === "serverid") return "Servidor";
+    if (field === "charname") return "Nome do personagem";
+    return field;
+  }
+
+  function topixFieldOptions(game: string, field: string): string[] {
+    const inputs = topixGames.get(game)?.inputs ?? [];
+    const definition = inputs.find(
+      (input) => String(input["name"] ?? input["field"] ?? input["key"] ?? "") === field,
+    );
+    const values = definition?.["values"] ?? definition?.["options"];
+    return Array.isArray(values) ? values.map(String) : [];
+  }
 
   // Supplier top-ups (for example Robux) only need the player ID; the server
   // field stays required only for generic top-ups that actually need one.
@@ -133,9 +179,12 @@ function CheckoutPage() {
       return;
     }
     if (cart.items.length === 0) return;
-    if (hasTopix && !playerId.trim()) {
-      setError("Informe seu ID de jogador para concluir a compra.");
-      return;
+    for (const [game, info] of topixGameList) {
+      const missing = info.fields.find((field) => !(gameFields[game]?.[field] ?? "").trim());
+      if (missing) {
+        setError(`Preencha os dados de ${info.name} para concluir a compra.`);
+        return;
+      }
     }
     if (hasTopup && (!playerId.trim() || !server.trim())) {
       setError(
@@ -151,6 +200,17 @@ function CheckoutPage() {
     setError(null);
     setSubmitting(true);
     try {
+      const topupFieldValues = Object.fromEntries(
+        topixGameList.map(([game, info]) => [
+          game,
+          Object.fromEntries(
+            info.fields
+              .map((field) => [field, (gameFields[game]?.[field] ?? "").trim()] as const)
+              .filter(([, value]) => Boolean(value)),
+          ),
+        ]),
+      );
+
       const { data: createdId, error: orderError } = await db.rpc("create_order", {
         p_items: cart.items.map((item) => ({
           product_id: item.productId,
@@ -160,13 +220,7 @@ function CheckoutPage() {
           ...(hasTopup
             ? { player_id: playerId.trim(), server: server.trim(), region: region.trim() || null }
             : {}),
-          ...(hasTopix
-            ? {
-                player_id: playerId.trim(),
-                userid: playerId.trim(),
-                serverid: server.trim() || null,
-              }
-            : {}),
+          ...(topixGameList.length > 0 ? { topup: topupFieldValues } : {}),
           ...(hasSmm ? { link: smmLink.trim() } : {}),
         },
       });
@@ -359,39 +413,94 @@ function CheckoutPage() {
               <p className="mt-1 text-xs text-muted-foreground">
                 Informe apenas o necessário para entregar a recarga. Nunca solicitamos sua senha.
               </p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1 block text-xs text-muted-foreground">ID do jogador *</span>
-                  <input
-                    required
-                    value={playerId}
-                    onChange={(event) => setPlayerId(event.target.value)}
-                    className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
-                  />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-xs text-muted-foreground">
-                    Servidor{hasTopup ? " *" : " (se o jogo pedir)"}
-                  </span>
-                  <input
-                    required={hasTopup}
-                    value={server}
-                    onChange={(event) => setServer(event.target.value)}
-                    className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
-                  />
-                </label>
-                <label className="block sm:col-span-2">
-                  <span className="mb-1 block text-xs text-muted-foreground">
-                    Região (opcional)
-                  </span>
-                  <input
-                    value={region}
-                    onChange={(event) => setRegion(event.target.value)}
-                    className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
-                  />
-                </label>
-              </div>
-              {hasTopix && <RobuxRequirementsNotice className="mt-3" />}
+              {hasTopup && (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-muted-foreground">
+                      ID do jogador *
+                    </span>
+                    <input
+                      required
+                      value={playerId}
+                      onChange={(event) => setPlayerId(event.target.value)}
+                      className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-muted-foreground">Servidor *</span>
+                    <input
+                      required
+                      value={server}
+                      onChange={(event) => setServer(event.target.value)}
+                      className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
+                    />
+                  </label>
+                  <label className="block sm:col-span-2">
+                    <span className="mb-1 block text-xs text-muted-foreground">
+                      Região (opcional)
+                    </span>
+                    <input
+                      value={region}
+                      onChange={(event) => setRegion(event.target.value)}
+                      className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {topixGameList.map(([game, info]) =>
+                info.fields.length === 0 ? null : (
+                  <div
+                    key={game}
+                    className="mt-4 rounded-xl border border-border bg-background/40 p-3"
+                  >
+                    <p className="text-xs font-semibold">{info.name}</p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {info.fields.map((field) => {
+                        const options = topixFieldOptions(game, field);
+                        const value = gameFields[game]?.[field] ?? "";
+                        const update = (next: string) =>
+                          setGameFields((current) => ({
+                            ...current,
+                            [game]: { ...current[game], [field]: next },
+                          }));
+                        return (
+                          <label key={field} className="block">
+                            <span className="mb-1 block text-[11px] text-muted-foreground">
+                              {topixFieldLabel(game, field)} *
+                            </span>
+                            {options.length > 0 ? (
+                              <select
+                                required
+                                value={value}
+                                onChange={(event) => update(event.target.value)}
+                                className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary/60"
+                              >
+                                <option value="">Selecione…</option>
+                                {options.map((option) => (
+                                  <option key={option} value={option}>
+                                    {option}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                required
+                                value={value}
+                                onChange={(event) => update(event.target.value)}
+                                className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary/60"
+                              />
+                            )}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ),
+              )}
+              {topixGameList.some(
+                ([game, info]) => /roblox/i.test(game) || /robux/i.test(info.name),
+              ) && <RobuxRequirementsNotice className="mt-3" />}
             </div>
           )}
 

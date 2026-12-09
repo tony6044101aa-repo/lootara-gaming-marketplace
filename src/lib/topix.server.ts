@@ -168,11 +168,13 @@ export async function checkTopixUser(input: {
   game: string;
   userid: string;
   serverid?: string | null;
+  charname?: string | null;
 }): Promise<void> {
   await topixPost<Record<string, unknown>>("/checkid", {
     game: input.game,
     userid: input.userid,
     ...(input.serverid ? { serverid: input.serverid } : {}),
+    ...(input.charname ? { charname: input.charname } : {}),
   });
 }
 
@@ -180,6 +182,7 @@ export async function submitTopixOrder(input: {
   game: string;
   userid: string;
   serverid?: string | null;
+  charname?: string | null;
   denom: string;
   reference: string;
 }): Promise<{ orderId: string }> {
@@ -188,6 +191,7 @@ export async function submitTopixOrder(input: {
       game: input.game,
       userid: input.userid,
       ...(input.serverid ? { serverid: input.serverid } : {}),
+      ...(input.charname ? { charname: input.charname } : {}),
       denom: input.denom,
       reference: input.reference,
     });

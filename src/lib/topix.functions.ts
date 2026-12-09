@@ -48,20 +48,34 @@ async function readTopixMarkupPercent(admin: SupabaseClient): Promise<number> {
   return Number.isFinite(raw) ? Math.min(50, Math.max(0, raw)) : 20;
 }
 
-async function syncTopixRobux(admin: SupabaseClient, userId: string) {
+type TopixGameFieldsResponse = {
+  info?: { fields?: unknown; inputs?: unknown; notes?: unknown };
+};
+
+// The API budget is 20 requests/minute (shared). Each run imports a small batch
+// of games and advances a cursor, so the full catalog fills up over a few runs.
+const TOPIX_GAMES_PER_SYNC = 8;
+
+function isGiftCardGame(name: string): boolean {
+  return /gift\s*card|giftcard|cart[ãa]o\s*presente/i.test(name);
+}
+
+async function syncTopixCatalog(admin: SupabaseClient, userId: string) {
   const gamesData = await topixPost<TopixGamesResponse>("/topix_games_data", {});
   const info = (gamesData.info ?? {}) as Record<string, unknown>;
-  const robloxCode = Object.keys(info).find((code) => code.toLowerCase().includes("roblox"));
-  if (!robloxCode) throw new Error("Roblox não está habilitado no fornecedor.");
+  const games = Object.entries(info)
+    .map(([code, value]) => {
+      const [namePart, imagePart] = String(value ?? "").split("|");
+      return {
+        code,
+        name: (namePart || code).trim(),
+        image: imagePart && /^https?:\/\//i.test(imagePart) ? imagePart : null,
+      };
+    })
+    .filter((game) => game.code)
+    .sort((a, b) => a.code.localeCompare(b.code));
 
-  const [namePart, imagePart] = String(info[robloxCode] ?? "").split("|");
-  const gameName = (namePart || "Roblox").trim();
-  const gameImage = imagePart && /^https?:\/\//i.test(imagePart) ? imagePart : null;
-
-  const denominations = await topixPost<TopixDenominationsResponse>("/topix_api_denominations", {
-    game: robloxCode,
-    currency: "USD",
-  });
+  if (games.length === 0) return { imported: 0, skipped: 0, failed: 0, rate: 0, games: 0 };
 
   const rate = await fetchUsdBrlRate(admin);
   if (!rate) throw new Error("Não foi possível obter o câmbio USD/BRL no momento.");
@@ -70,96 +84,170 @@ async function syncTopixRobux(admin: SupabaseClient, userId: string) {
   const { sellerId, storeId } = await ensureAdminStore(admin, userId);
 
   const category = (
-    await admin.from("product_categories").select("id").eq("slug", "roblox-assets").maybeSingle()
-  ).data as { id: string } | null;
-  const platform = (
-    await admin.from("game_platforms").select("id").eq("slug", "roblox").maybeSingle()
+    await admin.from("product_categories").select("id").eq("slug", "recargas").maybeSingle()
   ).data as { id: string } | null;
 
-  const entries = Object.entries(denominations)
-    .map(([denom, usdPrice]) => ({ denom: String(denom), usdPrice: Number(usdPrice) }))
-    .filter((entry) => entry.denom && Number.isFinite(entry.usdPrice) && entry.usdPrice > 0)
-    .sort((a, b) => {
-      const an = Number(a.denom);
-      const bn = Number(b.denom);
-      if (Number.isFinite(an) && Number.isFinite(bn)) return an - bn;
-      return a.denom.localeCompare(b.denom);
-    });
+  const { data: cursorRow } = await admin
+    .from("settings")
+    .select("value")
+    .eq("key", "topix_catalog_cursor")
+    .maybeSingle();
+  const cursor = typeof cursorRow?.value === "string" ? cursorRow.value : "";
+  const cursorIndex = cursor ? games.findIndex((game) => game.code === cursor) : -1;
+  const startIndex = cursorIndex >= 0 ? (cursorIndex + 1) % games.length : 0;
+
+  const batch = Array.from(
+    { length: Math.min(TOPIX_GAMES_PER_SYNC, games.length) },
+    (_, offset) => games[(startIndex + offset) % games.length]!,
+  );
 
   let imported = 0;
   let skipped = 0;
   let failed = 0;
 
-  for (const entry of entries) {
-    const externalItemId = `roblox:${entry.denom}`;
-    const basePriceCents = Math.round(entry.usdPrice * rate * 100);
-    const salePriceCents = Math.round(basePriceCents * (1 + markupPercent / 100));
+  for (const game of batch) {
     try {
-      const { data: existing } = await admin
+      // Reuse the fields cached on an existing product to save API calls.
+      const { data: existingFieldRow } = await admin
         .from("products")
-        .select("id")
-        .eq("external_item_id", externalItemId)
+        .select("metadata")
+        .eq("external_source", "topix")
+        .eq("external_game", game.code)
+        .limit(1)
         .maybeSingle();
+      const cachedFields = (existingFieldRow?.metadata ?? {}) as Record<string, unknown>;
 
-      if (existing) {
-        await admin
-          .from("products")
-          .update({ price_cents: salePriceCents, thumbnail_url: gameImage })
-          .eq("id", (existing as { id: string }).id);
-        skipped += 1;
-        continue;
+      let fields: string[] = Array.isArray(cachedFields["fields"])
+        ? cachedFields["fields"].map(String)
+        : [];
+      let inputs: unknown[] = Array.isArray(cachedFields["inputDefinitions"])
+        ? (cachedFields["inputDefinitions"] as unknown[])
+        : [];
+
+      if (fields.length === 0 && !cachedFields["fieldsChecked"]) {
+        const fieldsData = await topixPost<TopixGameFieldsResponse>("/topix_game_fields", {
+          game: game.code,
+        });
+        const fieldsInfo = (fieldsData.info ?? {}) as Record<string, unknown>;
+        fields = Array.isArray(fieldsInfo["fields"]) ? fieldsInfo["fields"].map(String) : [];
+        inputs = Array.isArray(fieldsInfo["inputs"]) ? fieldsInfo["inputs"] : [];
       }
 
-      const amountLabel = /^\d+$/.test(entry.denom)
-        ? `${new Intl.NumberFormat("pt-BR").format(Number(entry.denom))} Robux`
-        : entry.denom;
-      const name = `${gameName} — ${amountLabel}`.slice(0, 120);
-      const slug =
-        `${slugify(name) || "robux"}-${entry.denom.toLowerCase().replace(/[^a-z0-9]+/g, "")}`.slice(
-          0,
-          120,
-        );
+      const denominations = await topixPost<TopixDenominationsResponse>(
+        "/topix_api_denominations",
+        { game: game.code, currency: "USD" },
+      );
+      const entries = Object.entries(denominations)
+        .map(([denom, usdPrice]) => ({ denom: String(denom), usdPrice: Number(usdPrice) }))
+        .filter((entry) => entry.denom && Number.isFinite(entry.usdPrice) && entry.usdPrice > 0)
+        .sort((a, b) => {
+          const an = Number(a.denom);
+          const bn = Number(b.denom);
+          if (Number.isFinite(an) && Number.isFinite(bn)) return an - bn;
+          return a.denom.localeCompare(b.denom);
+        });
 
-      const { error: insertError } = await admin.from("products").insert({
-        seller_id: sellerId,
-        store_id: storeId,
-        category_id: category?.id ?? null,
-        platform_id: platform?.id ?? null,
-        type: "topup",
-        status: "active",
-        name,
-        slug,
-        short_description: `Créditos para sua conta ${gameName}. Entrega automática após o pagamento.`,
-        description: `${amountLabel} entregues ao ID informado após a confirmação do pagamento.`,
-        thumbnail_url: gameImage,
-        price_cents: salePriceCents,
-        delivery_mode: "automatic",
-        external_source: "topix",
-        external_game: robloxCode,
-        external_item_id: externalItemId,
-        external_base_price_cents: basePriceCents,
-        currency: "BRL",
-        stock_quantity: null,
-        tags: ["robux", "roblox", "topup"],
-        metadata: {
-          supplier: "topix",
-          denom: entry.denom,
-          usdPrice: entry.usdPrice,
-          fxRate: rate,
-          markupPercent,
-          basePriceCents,
-        },
-        published_at: new Date().toISOString(),
-      });
-      if (insertError) throw insertError;
-      imported += 1;
+      const giftCard = isGiftCardGame(game.name);
+
+      for (const entry of entries) {
+        const externalItemId = `${game.code}:${entry.denom}`;
+        const basePriceCents = Math.round(entry.usdPrice * rate * 100);
+        const salePriceCents = Math.round(basePriceCents * (1 + markupPercent / 100));
+        try {
+          const metadata = {
+            supplier: "topix",
+            game: game.code,
+            gameName: game.name,
+            denom: entry.denom,
+            usdPrice: entry.usdPrice,
+            fxRate: rate,
+            markupPercent,
+            basePriceCents,
+            fields,
+            fieldsChecked: true,
+            inputDefinitions: inputs,
+            isGiftCard: giftCard,
+          };
+
+          const { data: existing } = await admin
+            .from("products")
+            .select("id")
+            .eq("external_item_id", externalItemId)
+            .maybeSingle();
+
+          if (existing) {
+            await admin
+              .from("products")
+              .update({
+                price_cents: salePriceCents,
+                thumbnail_url: game.image,
+                metadata,
+              })
+              .eq("id", (existing as { id: string }).id);
+            skipped += 1;
+            continue;
+          }
+
+          const name = `${game.name} — ${entry.denom}`.slice(0, 120);
+          const slug =
+            `${slugify(name) || "topup"}-${entry.denom.toLowerCase().replace(/[^a-z0-9]+/g, "")}`.slice(
+              0,
+              120,
+            );
+
+          const { error: insertError } = await admin.from("products").insert({
+            seller_id: sellerId,
+            store_id: storeId,
+            category_id: category?.id ?? null,
+            platform_id: null,
+            type: "topup",
+            status: "active",
+            name,
+            slug,
+            short_description: giftCard
+              ? `Gift card ${game.name}. Código entregue após o pagamento.`
+              : `Recarga para ${game.name}. Entrega automática após o pagamento.`,
+            description: giftCard
+              ? `${entry.denom} em ${game.name}. O código é liberado na sua biblioteca após a confirmação do pagamento.`
+              : `${entry.denom} em ${game.name}. Entregue aos dados informados após a confirmação do pagamento.`,
+            thumbnail_url: game.image,
+            price_cents: salePriceCents,
+            delivery_mode: "automatic",
+            external_source: "topix",
+            external_game: game.code,
+            external_item_id: externalItemId,
+            external_base_price_cents: basePriceCents,
+            currency: "BRL",
+            stock_quantity: null,
+            tags: ["topup", game.code, ...(giftCard ? ["gift-card"] : [])],
+            metadata,
+            published_at: new Date().toISOString(),
+          });
+          if (insertError) throw insertError;
+          imported += 1;
+        } catch (error) {
+          failed += 1;
+          console.error("[topix] Falha ao importar denominação:", game.code, entry.denom, error);
+        }
+      }
     } catch (error) {
       failed += 1;
-      console.error("[topix] Falha ao importar denominação:", entry.denom, error);
+      console.error("[topix] Falha ao importar jogo:", game.code, error);
     }
   }
 
-  return { imported, skipped, failed, rate };
+  await admin
+    .from("settings")
+    .upsert(
+      { key: "topix_catalog_cursor", value: batch[batch.length - 1]?.code ?? "", is_public: false },
+      { onConflict: "key" },
+    );
+
+  console.log(
+    `[topix] Catálogo: ${games.length} jogos no fornecedor, ${batch.length} processados agora, ${imported} importados, ${skipped} atualizados, ${failed} falhas.`,
+  );
+
+  return { imported, skipped, failed, rate, games: games.length };
 }
 
 const TOPIX_AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000;
@@ -201,13 +289,14 @@ export const maybeAutoSyncTopix = createServerFn({ method: "GET" }).handler(asyn
       );
 
     try {
-      const result = await syncTopixRobux(admin, adminUserId);
+      const result = await syncTopixCatalog(admin, adminUserId);
       return {
         skipped: false,
         imported: result.imported,
         alreadyPresent: result.skipped,
         failed: result.failed,
         rate: result.rate,
+        games: result.games,
       };
     } catch (error) {
       // Do not let a failed attempt (for example, IP/domain not authorized yet)

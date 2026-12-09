@@ -27,6 +27,7 @@ export type Product = {
   price_cents: number;
   delivery_mode?: string | null;
   external_source?: string | null;
+  external_game?: string | null;
   compare_at_cents: number | null;
   currency: string;
   is_featured: boolean;
