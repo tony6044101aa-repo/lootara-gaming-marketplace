@@ -213,6 +213,16 @@ export const maybeAutoSyncTopix = createServerFn({ method: "GET" }).handler(asyn
       // Do not let a failed attempt (for example, IP/domain not authorized yet)
       // block the next sync for the whole interval.
       await admin.from("settings").delete().eq("key", "topix_last_sync_at");
+      // The supplier only accepts single IPs (no CIDR), so log the server's
+      // current outbound IP to make allowlisting straightforward.
+      try {
+        const ipResponse = await fetch("https://api.ipify.org");
+        if (ipResponse.ok) {
+          console.error("[topix] IP de saída do servidor:", (await ipResponse.text()).trim());
+        }
+      } catch {
+        // IP lookup is best effort; never mask the original error.
+      }
       throw error;
     }
   } catch (error) {
