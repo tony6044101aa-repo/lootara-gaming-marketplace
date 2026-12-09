@@ -52,3 +52,6 @@ services:
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
+      # External account supplier (server-only).
+      - key: LEGAS_API_KEY
+        sync: false

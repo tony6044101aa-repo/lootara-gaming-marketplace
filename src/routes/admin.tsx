@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import {
   BadgeCheck,
+  Boxes,
   Check,
   Coins,
+  Copy,
   Loader2,
   Package,
   ReceiptText,
@@ -30,6 +33,16 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { fetchAdminData, fetchAdminStats } from "@/lib/catalog";
 import { db } from "@/lib/db";
+import {
+  createLegasDeposit,
+  getLegasDepositStatus,
+  getLegasGames,
+  getLegasWallet,
+  importLegasAccount,
+  searchLegasAccounts,
+  type LegasAccountSummary,
+  type LegasDeposit,
+} from "@/lib/legas.functions";
 import { formatBRL, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +62,7 @@ const TABS = [
   { id: "sellers", label: "Vendedores", icon: Store },
   { id: "products", label: "Produtos", icon: Package },
   { id: "orders", label: "Pedidos", icon: ReceiptText },
+  { id: "supplier", label: "Fornecedor", icon: Boxes },
 ] as const;
 
 type AdminTab = (typeof TABS)[number]["id"];
@@ -322,6 +336,10 @@ function AdminPage() {
             pending={setProductStatus.isPending}
             onToggle={(id, status) => setProductStatus.mutate({ id, status })}
           />
+        ) : tab === "supplier" ? (
+          <div className="p-5">
+            <SupplierSection onImported={refresh} />
+          </div>
         ) : (
           <OrdersTable orders={filteredOrders} />
         )}
@@ -543,5 +561,288 @@ function OrdersTable({ orders }: { orders: OrderRow[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function SupplierSection({ onImported }: { onImported: () => Promise<void> }) {
+  const queryClient = useQueryClient();
+  const callGames = useServerFn(getLegasGames);
+  const callAccounts = useServerFn(searchLegasAccounts);
+  const callWallet = useServerFn(getLegasWallet);
+  const callCreateDeposit = useServerFn(createLegasDeposit);
+  const callDepositStatus = useServerFn(getLegasDepositStatus);
+  const callImport = useServerFn(importLegasAccount);
+
+  const [game, setGame] = useState("steam");
+  const [page, setPage] = useState(1);
+  const [markup, setMarkup] = useState("20");
+  const [depositAmount, setDepositAmount] = useState("100");
+  const [deposit, setDeposit] = useState<LegasDeposit | null>(null);
+
+  const gamesQuery = useQuery({
+    queryKey: ["supplier", "games"],
+    queryFn: () => callGames({ data: undefined }),
+    retry: false,
+  });
+  const walletQuery = useQuery({
+    queryKey: ["supplier", "wallet"],
+    queryFn: () => callWallet({ data: undefined }),
+    retry: false,
+  });
+  const accountsQuery = useQuery({
+    queryKey: ["supplier", "accounts", game, page],
+    queryFn: () => callAccounts({ data: { game, page, perPage: 24 } }),
+    retry: false,
+  });
+
+  const markupPercent = Math.min(50, Math.max(0, Number(markup.replace(",", ".")) || 0));
+
+  const importMutation = useMutation({
+    mutationFn: async (account: LegasAccountSummary) =>
+      callImport({ data: { game, itemId: account.item_id, markupPercent } }),
+    onSuccess: async (result) => {
+      toast.success(
+        result.alreadyExists ? "Este item já está no marketplace" : "Produto importado com sucesso",
+      );
+      await onImported();
+      await queryClient.invalidateQueries({ queryKey: ["admin", "data"] });
+    },
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : "Não foi possível importar o item."),
+  });
+
+  const depositMutation = useMutation({
+    mutationFn: async () => {
+      const amountCents = Math.round(Number(depositAmount.replace(",", ".")) * 100);
+      return callCreateDeposit({ data: { amountCents } });
+    },
+    onSuccess: (result) => {
+      setDeposit(result);
+      toast.success("Depósito criado");
+    },
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : "Não foi possível gerar o depósito."),
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: async (depositId: string) => callDepositStatus({ data: { depositId } }),
+    onSuccess: async (result) => {
+      toast.success(
+        result.status === "completed"
+          ? "Depósito concluído — saldo atualizado"
+          : `Status do depósito: ${result.status}`,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["supplier", "wallet"] });
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof Error ? error.message : "Não foi possível consultar o depósito.",
+      ),
+  });
+
+  const games = gamesQuery.data ?? [{ slug: "steam", name: "Steam" }];
+  const accounts = accountsQuery.data?.accounts ?? [];
+  const totalPages = accountsQuery.data?.totalPages ?? 1;
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
+        <div className="rounded-2xl border border-border bg-surface/50 p-5">
+          <h3 className="flex items-center gap-2 font-display text-base font-semibold">
+            <Wallet className="size-4 text-primary" /> Carteira do fornecedor
+          </h3>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Saldo usado para comprar contas automaticamente após o pagamento do cliente.
+          </p>
+          {walletQuery.isLoading ? (
+            <LoadingBlock label="Consultando carteira..." />
+          ) : walletQuery.error ? (
+            <DbError error={walletQuery.error} />
+          ) : (
+            <p className="mt-4 font-display text-3xl font-bold">
+              {formatBRL(walletQuery.data?.balanceCents ?? 0)}
+            </p>
+          )}
+          <div className="mt-4 flex gap-2">
+            <input
+              inputMode="decimal"
+              value={depositAmount}
+              onChange={(event) => setDepositAmount(event.target.value)}
+              placeholder="100,00"
+              className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
+            />
+            <Button
+              type="button"
+              onClick={() => depositMutation.mutate()}
+              disabled={depositMutation.isPending}
+            >
+              {depositMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+              Gerar Pix
+            </Button>
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Depósito entre R$ 5,00 e R$ 1.000,00.
+          </p>
+
+          {deposit && (
+            <div className="mt-4 space-y-3 rounded-xl border border-border bg-background p-4 text-center">
+              {deposit.qrCodeBase64 && (
+                <img
+                  src={`data:image/png;base64,${deposit.qrCodeBase64}`}
+                  alt="QR Code do depósito"
+                  className="mx-auto size-44 rounded-lg bg-white p-1"
+                />
+              )}
+              {deposit.copyPaste && (
+                <div className="flex gap-2">
+                  <input
+                    readOnly
+                    value={deposit.copyPaste}
+                    className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-[11px] outline-none"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(deposit.copyPaste ?? "");
+                      toast.success("Código copiado");
+                    }}
+                  >
+                    <Copy className="size-3.5" /> Copiar
+                  </Button>
+                </div>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => statusMutation.mutate(deposit.depositId)}
+                disabled={statusMutation.isPending || !deposit.depositId}
+              >
+                {statusMutation.isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                Verificar depósito
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-border bg-surface/50 p-5">
+          <h3 className="font-display text-base font-semibold">Importar para o marketplace</h3>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            O item entra como produto pago da loja da plataforma. Após o pagamento do cliente, a
+            conta é adquirida no fornecedor e entregue automaticamente.
+          </p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-xs text-muted-foreground">Jogo</span>
+              <select
+                value={game}
+                onChange={(event) => {
+                  setGame(event.target.value);
+                  setPage(1);
+                }}
+                className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
+              >
+                {games.map((option) => (
+                  <option key={option.slug} value={option.slug}>
+                    {option.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs text-muted-foreground">Margem (%)</span>
+              <input
+                inputMode="decimal"
+                value={markup}
+                onChange={(event) => setMarkup(event.target.value)}
+                className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary/60"
+              />
+            </label>
+          </div>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Preço de venda = preço base do fornecedor + margem (máx. 50%).
+          </p>
+        </div>
+      </div>
+
+      {accountsQuery.isLoading ? (
+        <LoadingBlock label="Carregando catálogo..." />
+      ) : accountsQuery.error ? (
+        <DbError error={accountsQuery.error} />
+      ) : accounts.length === 0 ? (
+        <EmptyState
+          title="Nenhum item encontrado"
+          description="Troque o jogo ou avance as páginas."
+          icon={Boxes}
+        />
+      ) : (
+        <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+          {accounts.map((account) => {
+            const saleCents = Math.round(account.priceCents * (1 + markupPercent / 100));
+            const importing =
+              importMutation.isPending && importMutation.variables?.item_id === account.item_id;
+            return (
+              <li key={account.item_id} className="flex flex-wrap items-center gap-3 p-4">
+                {account.coverUrl ? (
+                  <img
+                    src={account.coverUrl}
+                    alt=""
+                    className="size-12 shrink-0 rounded-lg object-cover"
+                    loading="lazy"
+                  />
+                ) : (
+                  <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-surface text-primary">
+                    <Package className="size-5" />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">{account.title}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Base {formatBRL(account.priceCents)} · Venda {formatBRL(saleCents)}
+                    {account.warranty ? ` · ${account.warranty}` : ""}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => importMutation.mutate(account)}
+                  disabled={importMutation.isPending}
+                >
+                  {importing ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                  Importar
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setPage((value) => Math.max(1, value - 1))}
+          >
+            Anterior
+          </Button>
+          <span className="px-2 text-xs text-muted-foreground">
+            Página {page} de {totalPages}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={page >= totalPages}
+            onClick={() => setPage((value) => value + 1)}
+          >
+            Próxima
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

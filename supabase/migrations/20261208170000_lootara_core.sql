@@ -167,6 +167,11 @@ create table public.products (
   price_cents integer not null default 0 check (price_cents >= 0),
   delivery_mode text not null default 'automatic'
     check (delivery_mode in ('automatic', 'semi', 'manual')),
+  external_source text not null default 'internal'
+    check (external_source in ('internal', 'legas')),
+  external_game text,
+  external_item_id text,
+  external_base_price_cents integer check (external_base_price_cents is null or external_base_price_cents >= 0),
   compare_at_cents integer check (compare_at_cents is null or compare_at_cents >= 0),
   currency text not null default 'BRL' check (char_length(currency) = 3),
   is_featured boolean not null default false,
@@ -188,6 +193,9 @@ create index products_seller_idx on public.products (seller_id);
 create index products_category_idx on public.products (category_id);
 create index products_platform_idx on public.products (platform_id);
 create index products_name_search_idx on public.products using gin (to_tsvector('portuguese', coalesce(name, '') || ' ' || coalesce(short_description, '')));
+create unique index products_external_item_uidx
+  on public.products (external_item_id)
+  where external_item_id is not null;
 
 create table public.product_files (
   id uuid primary key default gen_random_uuid(),

@@ -105,6 +105,78 @@ export const Route = createFileRoute("/api/stripe/webhook")({
           .eq("id", orderId)
           .in("status", ["pending", "paid", "processing"]);
 
+        // External supplier items: purchase the account first and store its
+        // credentials as the product key; fulfill_order then assigns/delivers.
+        const { data: orderItems } = await admin
+          .from("order_items")
+          .select("id, product_id, quantity, delivery_status")
+          .eq("order_id", orderId)
+          .eq("delivery_status", "pending");
+
+        const pendingItems = (orderItems ?? []) as {
+          id: string;
+          product_id: string;
+          quantity: number;
+        }[];
+
+        if (pendingItems.length > 0) {
+          const { data: products } = await admin
+            .from("products")
+            .select("id, external_source, external_game, external_item_id")
+            .in(
+              "id",
+              pendingItems.map((item) => item.product_id),
+            );
+          const productById = new Map(
+            (
+              (products ?? []) as {
+                id: string;
+                external_source: string | null;
+                external_game: string | null;
+                external_item_id: string | null;
+              }[]
+            ).map((product) => [product.id, product]),
+          );
+
+          const legasItems = pendingItems.filter(
+            (item) => productById.get(item.product_id)?.external_source === "legas",
+          );
+
+          if (legasItems.length > 0) {
+            const { purchaseLegasCredentials } = await import("@/lib/legas.server");
+
+            for (const item of legasItems) {
+              const product = productById.get(item.product_id);
+              if (!product?.external_game || !product.external_item_id) continue;
+
+              const { data: existingKey } = await admin
+                .from("digital_keys")
+                .select("id")
+                .eq("product_id", item.product_id)
+                .eq("is_used", false)
+                .limit(1)
+                .maybeSingle();
+              if (existingKey) continue;
+
+              try {
+                const credentials = await purchaseLegasCredentials({
+                  game: product.external_game,
+                  accountId: product.external_item_id,
+                });
+                const { error: keyError } = await admin.from("digital_keys").insert({
+                  product_id: item.product_id,
+                  key_value: credentials.formatted,
+                  is_used: false,
+                });
+                if (keyError) throw keyError;
+              } catch (error) {
+                console.error("[stripe] Falha ao adquirir produto externo:", error);
+                return Response.json({ error: "Falha ao entregar o pedido." }, { status: 500 });
+              }
+            }
+          }
+        }
+
         const { error: fulfillError } = await admin.rpc("fulfill_order", { p_order_id: orderId });
 
         if (fulfillError) {
