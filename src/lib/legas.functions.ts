@@ -458,6 +458,81 @@ export const importLegasAccount = createServerFn({ method: "POST" })
     return { ...created, alreadyExists: false };
   });
 
+async function runLegasSync(
+  admin: SupabaseClient,
+  userId: string,
+  data: { game: string; limit: number; markupPercent: number },
+) {
+  const { sellerId, storeId } = await ensureAdminStore(admin, userId);
+  const { categoryId, platformId } = await resolveGameTaxonomy(admin, data.game);
+
+  const perPage = Math.min(50, data.limit);
+  const pages = Math.ceil(data.limit / perPage);
+  const collected: LegasAccountSummary[] = [];
+
+  for (let page = 1; page <= pages && collected.length < data.limit; page += 1) {
+    const params = new URLSearchParams({
+      game: data.game,
+      page: String(page),
+      perPage: String(perPage),
+    });
+    const payload = await legasFetch<Record<string, unknown>>(`/accounts?${params.toString()}`);
+    const rawItems = Array.isArray(payload["accounts"]) ? payload["accounts"] : [];
+    for (const raw of rawItems) {
+      const normalized = normalizeAccount(raw);
+      if (normalized && normalized.priceCents > 0) collected.push(normalized);
+      if (collected.length >= data.limit) break;
+    }
+    if (payload["hasMore"] === false) break;
+  }
+
+  const itemIds = collected.map((item) => item.item_id);
+  const existingIds = new Set<string>();
+  if (itemIds.length > 0) {
+    const { data: existing } = await admin
+      .from("products")
+      .select("external_item_id")
+      .in("external_item_id", itemIds);
+    for (const row of (existing ?? []) as { external_item_id: string }[]) {
+      existingIds.add(row.external_item_id);
+    }
+  }
+
+  let imported = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  for (const normalized of collected) {
+    if (existingIds.has(normalized.item_id)) {
+      skipped += 1;
+      continue;
+    }
+    try {
+      await insertLegasProduct(admin, {
+        sellerId,
+        storeId,
+        categoryId,
+        platformId,
+        game: data.game,
+        normalized,
+        markupPercent: data.markupPercent,
+      });
+      imported += 1;
+    } catch (error) {
+      failed += 1;
+      console.error("[legas] Falha ao importar item:", normalized.item_id, error);
+    }
+  }
+
+  return {
+    game: data.game,
+    requested: collected.length,
+    imported,
+    skipped,
+    failed,
+  };
+}
+
 export const syncLegasCatalog = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((value: unknown) => {
@@ -475,73 +550,71 @@ export const syncLegasCatalog = createServerFn({ method: "POST" })
     await requireAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as unknown as SupabaseClient;
+    return runLegasSync(admin, context.userId, data);
+  });
 
-    const { sellerId, storeId } = await ensureAdminStore(admin, context.userId);
-    const { categoryId, platformId } = await resolveGameTaxonomy(admin, data.game);
+const AUTO_SYNC_GAMES = ["steam", "valorant", "fortnite", "roblox"] as const;
+const AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000;
 
-    const perPage = Math.min(50, data.limit);
-    const pages = Math.ceil(data.limit / perPage);
-    const collected: LegasAccountSummary[] = [];
-
-    for (let page = 1; page <= pages && collected.length < data.limit; page += 1) {
-      const params = new URLSearchParams({
-        game: data.game,
-        page: String(page),
-        perPage: String(perPage),
-      });
-      const payload = await legasFetch<Record<string, unknown>>(`/accounts?${params.toString()}`);
-      const rawItems = Array.isArray(payload["accounts"]) ? payload["accounts"] : [];
-      for (const raw of rawItems) {
-        const normalized = normalizeAccount(raw);
-        if (normalized && normalized.priceCents > 0) collected.push(normalized);
-        if (collected.length >= data.limit) break;
-      }
-      if (payload["hasMore"] === false) break;
+/**
+ * Opportunistic automatic sync: safe to call on every marketplace view.
+ * Throttled to once per interval via the settings table; silently no-ops
+ * when the supplier/service credentials are not configured yet.
+ */
+export const maybeAutoSyncLegas = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    if (!process.env["LEGAS_API_KEY"] || !process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
+      return { skipped: true, reason: "not_configured" as const };
     }
 
-    const itemIds = collected.map((item) => item.item_id);
-    const existingIds = new Set<string>();
-    if (itemIds.length > 0) {
-      const { data: existing } = await admin
-        .from("products")
-        .select("external_item_id")
-        .in("external_item_id", itemIds);
-      for (const row of (existing ?? []) as { external_item_id: string }[]) {
-        existingIds.add(row.external_item_id);
-      }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as unknown as SupabaseClient;
+
+    const { data: setting } = await admin
+      .from("settings")
+      .select("value")
+      .eq("key", "legas_last_sync_at")
+      .maybeSingle();
+    const lastSyncRaw = asString(setting?.value);
+    const lastSyncAt = lastSyncRaw ? Date.parse(lastSyncRaw) : NaN;
+    if (Number.isFinite(lastSyncAt) && Date.now() - lastSyncAt < AUTO_SYNC_INTERVAL_MS) {
+      return { skipped: true, reason: "recent" as const };
     }
+
+    const { data: adminRole } = await admin
+      .from("user_roles")
+      .select("user_id")
+      .eq("role", "admin")
+      .limit(1)
+      .maybeSingle();
+    const adminUserId = asString((adminRole as { user_id?: unknown } | null)?.user_id);
+    if (!adminUserId) return { skipped: true, reason: "no_admin" as const };
+
+    // Claim the slot first so concurrent visits do not all sync at once.
+    await admin
+      .from("settings")
+      .upsert(
+        { key: "legas_last_sync_at", value: new Date().toISOString(), is_public: false },
+        { onConflict: "key" },
+      );
 
     let imported = 0;
     let skipped = 0;
     let failed = 0;
-
-    for (const normalized of collected) {
-      if (existingIds.has(normalized.item_id)) {
-        skipped += 1;
-        continue;
-      }
-      try {
-        await insertLegasProduct(admin, {
-          sellerId,
-          storeId,
-          categoryId,
-          platformId,
-          game: data.game,
-          normalized,
-          markupPercent: data.markupPercent,
-        });
-        imported += 1;
-      } catch (error) {
-        failed += 1;
-        console.error("[legas] Falha ao importar item:", normalized.item_id, error);
-      }
+    for (const game of AUTO_SYNC_GAMES) {
+      const result = await runLegasSync(admin, adminUserId, {
+        game,
+        limit: 25,
+        markupPercent: 20,
+      });
+      imported += result.imported;
+      skipped += result.skipped;
+      failed += result.failed;
     }
 
-    return {
-      game: data.game,
-      requested: collected.length,
-      imported,
-      skipped,
-      failed,
-    };
-  });
+    return { skipped: false, imported, skippedCount: skipped, failed };
+  } catch (error) {
+    console.error("[legas] Auto-sync ignorado:", error);
+    return { skipped: true, reason: "error" as const };
+  }
+});

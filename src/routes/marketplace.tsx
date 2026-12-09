@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { Filter, Search, SlidersHorizontal, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ProductCard } from "@/components/shared/product-card";
 import { DbError, EmptyState, PageHeader } from "@/components/shared/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchCategories, fetchPlatforms, fetchProducts, type ProductQuery } from "@/lib/catalog";
+import { maybeAutoSyncLegas } from "@/lib/legas.functions";
 import { cn } from "@/lib/utils";
 
 type SortOption = NonNullable<ProductQuery["sort"]>;
@@ -76,7 +78,15 @@ export const Route = createFileRoute("/marketplace")({
 function MarketplacePage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/marketplace" });
+  const triggerAutoSync = useServerFn(maybeAutoSyncLegas);
+  const autoSyncTriggered = useRef(false);
   const [term, setTerm] = useState(search.search ?? "");
+
+  useEffect(() => {
+    if (autoSyncTriggered.current) return;
+    autoSyncTriggered.current = true;
+    void triggerAutoSync({ data: undefined }).catch(() => undefined);
+  }, [triggerAutoSync]);
 
   const categoriesQuery = useQuery({
     queryKey: ["categories"],
