@@ -437,6 +437,8 @@ create table public.commission_records (
   created_at timestamptz not null default now()
 );
 create index commission_records_seller_idx on public.commission_records (seller_id, created_at desc);
+create unique index commission_records_order_item_uidx
+  on public.commission_records (order_item_id);
 
 create table public.seller_balances (
   seller_id uuid primary key references public.sellers (id) on delete cascade,
@@ -875,14 +877,9 @@ begin
     )
     returning id into v_order_item_id;
 
-    insert into public.commission_records (
-      order_id, order_item_id, seller_id, gross_cents,
-      rate_basis_points, commission_cents, seller_net_cents
-    )
-    values (
-      v_order_id, v_order_item_id, v_product.seller_id, v_line,
-      v_commission_bps, v_fee, v_net
-    );
+    -- A comissão NÃO é lançada aqui: o pedido ainda está pendente e o
+    -- pagamento pode nunca ser aprovado. Ela só é registrada depois da
+    -- aprovação do pagamento, via public.record_order_commissions().
   end loop;
 
   delete from public.carts where user_id = v_user;
@@ -895,6 +892,54 @@ revoke all on function public.create_order(jsonb, jsonb) from public;
 revoke all on function public.create_order(jsonb, jsonb) from anon;
 grant execute on function public.create_order(jsonb, jsonb) to authenticated;
 grant execute on function public.create_order(jsonb, jsonb) to service_role;
+
+-- ----------------------------------------------------------------------------
+-- Record the platform commission for an order ONLY after payment approval.
+-- Idempotent per order item: safe to call again on Stripe webhook retries.
+-- ----------------------------------------------------------------------------
+create or replace function public.record_order_commissions(p_order_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order record;
+  v_bps integer;
+begin
+  select * into v_order from public.orders where id = p_order_id for update;
+  if not found then
+    raise exception 'order_not_found';
+  end if;
+  if v_order.status in ('refunded', 'cancelled') then
+    return;
+  end if;
+  if v_order.paid_at is null and v_order.status not in ('paid', 'processing', 'delivered') then
+    raise exception 'order_not_paid';
+  end if;
+
+  select coalesce(nullif(value #>> '{}', '')::integer, 500) into v_bps
+  from public.settings
+  where key = 'platform_commission_bps';
+  v_bps := greatest(0, least(coalesce(v_bps, 500), 5000));
+
+  insert into public.commission_records (
+    order_id, order_item_id, seller_id, gross_cents,
+    rate_basis_points, commission_cents, seller_net_cents
+  )
+  select o.id, oi.id, oi.seller_id, oi.total_cents,
+         v_bps, oi.platform_fee_cents, oi.seller_amount_cents
+  from public.orders o
+  join public.order_items oi on oi.order_id = o.id
+  where o.id = p_order_id
+  on conflict (order_item_id) do nothing;
+end;
+$$;
+
+revoke all on function public.record_order_commissions(uuid) from public;
+revoke all on function public.record_order_commissions(uuid) from anon;
+revoke all on function public.record_order_commissions(uuid) from authenticated;
+grant execute on function public.record_order_commissions(uuid) to service_role;
 
 -- ----------------------------------------------------------------------------
 -- Deliver one order item (internal; called by fulfill_order / seller_confirm_delivery)
@@ -1240,6 +1285,13 @@ begin
     return;
   end if;
 
+  -- Free orders have no payment step; confirming them here is the approval
+  -- that allows the (zero-value) commission record to be created.
+  update public.orders
+  set status = 'paid', paid_at = coalesce(paid_at, now())
+  where id = p_order_id;
+
+  perform public.record_order_commissions(p_order_id);
   perform public.fulfill_order(p_order_id);
 end;
 $$;

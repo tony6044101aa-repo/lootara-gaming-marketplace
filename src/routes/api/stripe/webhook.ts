@@ -105,6 +105,17 @@ export const Route = createFileRoute("/api/stripe/webhook")({
           .eq("id", orderId)
           .in("status", ["pending", "paid", "processing"]);
 
+        // The platform commission is recorded only now, after the payment
+        // has been approved. It is idempotent per order item, so Stripe
+        // retries cannot duplicate it.
+        const { error: commissionError } = await admin.rpc("record_order_commissions", {
+          p_order_id: orderId,
+        });
+        if (commissionError) {
+          console.error("[stripe] Falha ao registrar as comissões do pedido:", commissionError);
+          return Response.json({ error: "Falha ao registrar o pedido." }, { status: 500 });
+        }
+
         // External supplier items: purchase the account first and store its
         // credentials as the product key; fulfill_order then assigns/delivers.
         const { data: orderItems } = await admin

@@ -334,12 +334,30 @@ export async function fetchSellerSales(sellerId: string) {
 export async function fetchSellerCommissions(sellerId: string) {
   const { data, error } = await db
     .from("commission_records")
-    .select("id, gross_cents, commission_cents, seller_net_cents, rate_basis_points, created_at")
+    .select(
+      "id, order_id, gross_cents, commission_cents, seller_net_cents, rate_basis_points, created_at",
+    )
     .eq("seller_id", sellerId)
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) throw new Error(error.message);
-  return data ?? [];
+  const records = data ?? [];
+  if (records.length === 0) return records;
+
+  // Commissions are shown only after the payment is approved. This also
+  // hides any premature record left over from orders created before the
+  // commission-on-payment fix (status still pending / never paid).
+  const orderIds = [...new Set(records.map((record) => record.order_id).filter(Boolean))];
+  const { data: orders } = await db.from("orders").select("id, status, paid_at").in("id", orderIds);
+  const approvedOrderIds = new Set(
+    (orders ?? [])
+      .filter(
+        (order) =>
+          Boolean(order.paid_at) || ["paid", "processing", "delivered"].includes(order.status),
+      )
+      .map((order) => order.id),
+  );
+  return records.filter((record) => approvedOrderIds.has(record.order_id));
 }
 
 export async function fetchCommunityPosts() {
