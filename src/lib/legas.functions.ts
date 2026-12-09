@@ -263,7 +263,7 @@ const PLATFORM_BY_GAME: Record<string, string> = {
   "rocket-league": "epic-games",
 };
 
-async function ensureAdminStore(admin: SupabaseClient, userId: string) {
+export async function ensureAdminStore(admin: SupabaseClient, userId: string) {
   let seller = (await admin.from("sellers").select("id").eq("user_id", userId).maybeSingle())
     .data as { id: string } | null;
 

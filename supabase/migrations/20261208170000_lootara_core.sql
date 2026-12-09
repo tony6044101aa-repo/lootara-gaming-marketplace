@@ -168,7 +168,7 @@ create table public.products (
   delivery_mode text not null default 'automatic'
     check (delivery_mode in ('automatic', 'semi', 'manual')),
   external_source text not null default 'internal'
-    check (external_source in ('internal', 'legas')),
+    check (external_source in ('internal', 'legas', 'modrinth')),
   external_game text,
   external_item_id text,
   external_base_price_cents integer check (external_base_price_cents is null or external_base_price_cents >= 0),
@@ -2187,6 +2187,7 @@ values
   ('site_slogan', '"YOUR GAMING UNIVERSE."'::jsonb, true),
   ('platform_commission_bps', '500'::jsonb, true),
   ('pix_payout_fee_bps', '299'::jsonb, true),
+  ('modrinth_product_price_cents', '990'::jsonb, true),
   ('currency', '"BRL"'::jsonb, true),
   ('support_email', '"support@lootara.com"'::jsonb, true)
 on conflict (key) do nothing;

@@ -37,6 +37,16 @@ export const createDownloadUrl = createServerFn({ method: "POST" })
         throw new Error("Este link de download expirou.");
       }
 
+      // External supplier/catalog files are delivered by their official CDN
+      // URL, but only after the ownership checks above (paid order only).
+      if (/^https?:\/\//i.test(download.storage_path)) {
+        await admin
+          .from("downloads")
+          .update({ downloaded_at: new Date().toISOString() })
+          .eq("id", download.id);
+        return { url: download.storage_path };
+      }
+
       const { data: signed, error: signedError } = await admin.storage
         .from("product-files")
         .createSignedUrl(download.storage_path, 120, { download: true });

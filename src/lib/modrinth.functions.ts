@@ -1,4 +1,9 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerFn } from "@tanstack/react-start";
+
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { slugify } from "@/lib/format";
+import { ensureAdminStore } from "@/lib/legas.functions";
 
 const MODRINTH_API = "https://api.modrinth.com/v2";
 // The Modrinth API requires a uniquely identifying User-Agent on every request.
@@ -532,3 +537,338 @@ export function modrinthProjectUrl(projectType: string, slug: string): string {
               : "mod";
   return `https://modrinth.com/${segment}/${encodeURIComponent(slug)}`;
 }
+
+// ---------------------------------------------------------------------------
+// Paid marketplace import (admin/auto-sync). Only projects whose license
+// permits commercial redistribution are imported; the delivered file stays
+// on the creator's CDN and is released to the buyer only after payment.
+// ---------------------------------------------------------------------------
+
+const COMMERCIAL_LICENSE_PREFIXES = [
+  "MIT",
+  "APACHE-2.0",
+  "BSD-",
+  "ISC",
+  "GPL-",
+  "LGPL-",
+  "MPL-2.0",
+  "EPL-",
+  "EUPL-",
+  "CC0",
+  "UNLICENSE",
+  "ZLIB",
+  "BSL-1.0",
+] as const;
+
+function isCommercialLicense(licenseId: string | null | undefined): boolean {
+  const normalized = (licenseId ?? "").trim().toUpperCase();
+  if (!normalized || normalized.includes("NC") || normalized.includes("ARR")) return false;
+  return COMMERCIAL_LICENSE_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(prefix),
+  );
+}
+
+async function requireModrinthAdmin(context: { userId: string; supabase: unknown }) {
+  const client = context.supabase as unknown as SupabaseClient;
+  const { data, error } = await client
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", context.userId)
+    .eq("role", "admin")
+    .maybeSingle();
+  if (error || !data) throw new Error("Acesso restrito.");
+  return client;
+}
+
+async function fetchLatestModrinthFile(projectId: string) {
+  const params = new URLSearchParams();
+  const raw = await modrinthFetch<RawVersion[]>(
+    `/project/${encodeURIComponent(projectId)}/version`,
+    params,
+  );
+  const versions = (Array.isArray(raw) ? raw : []).map(normalizeVersion);
+  const withFile = versions.filter(
+    (version) => version.files[0] && /^https?:\/\//i.test(version.files[0].url),
+  );
+  return withFile.find((version) => version.version_type === "release") ?? withFile[0] ?? null;
+}
+
+function modrinthCategorySlug(project: ModrinthProject): string {
+  switch (project.project_type) {
+    case "modpack":
+      return "modpacks";
+    case "resourcepack":
+      return "resource-packs";
+    case "shader":
+      return "shaders";
+    case "datapack":
+      return "datapacks";
+    case "plugin":
+      return "server-plugins";
+    default:
+      return "minecraft-java-mods";
+  }
+}
+
+async function insertModrinthProduct(
+  admin: SupabaseClient,
+  input: {
+    sellerId: string;
+    storeId: string;
+    project: ModrinthProject;
+    file: ModrinthVersionFile;
+    versionNumber: string;
+    salePriceCents: number;
+  },
+) {
+  const categorySlug = modrinthCategorySlug(input.project);
+  const category = (
+    await admin.from("product_categories").select("id").eq("slug", categorySlug).maybeSingle()
+  ).data as { id: string } | null;
+  const platform = (await admin.from("game_platforms").select("id").eq("slug", "pc").maybeSingle())
+    .data as { id: string } | null;
+
+  const title = (input.project.title || input.project.id).slice(0, 120);
+  const slug = `${slugify(title) || "mod"}-${input.project.id.slice(0, 6).toLowerCase()}`;
+
+  const { data: product, error: insertError } = await admin
+    .from("products")
+    .insert({
+      seller_id: input.sellerId,
+      store_id: input.storeId,
+      category_id: category?.id ?? null,
+      platform_id: platform?.id ?? null,
+      type: "mod",
+      status: "active",
+      name: title,
+      slug,
+      short_description: input.project.description?.slice(0, 300) || null,
+      description: input.project.description?.slice(0, 4000) || null,
+      thumbnail_url:
+        input.project.icon_url && /^https?:\/\//i.test(input.project.icon_url)
+          ? input.project.icon_url
+          : null,
+      price_cents: input.salePriceCents,
+      delivery_mode: "automatic",
+      external_source: "modrinth",
+      external_game: "minecraft",
+      external_item_id: input.project.id,
+      external_base_price_cents: 0,
+      currency: "BRL",
+      stock_quantity: null,
+      tags: [...input.project.loaders, "minecraft"].slice(0, 12),
+      metadata: {
+        supplier: "modrinth",
+        license: input.project.license,
+        versionNumber: input.versionNumber,
+        projectSlug: input.project.slug,
+      },
+      published_at: new Date().toISOString(),
+    })
+    .select("id, slug, price_cents")
+    .single();
+
+  if (insertError || !product) throw new Error("Não foi possível importar este item.");
+
+  const productId = (product as { id: string }).id;
+  const { error: fileError } = await admin.from("product_files").insert({
+    product_id: productId,
+    name: input.file.filename,
+    storage_path: input.file.url,
+    file_size: input.file.size || null,
+    mime_type: null,
+    is_public: false,
+  });
+  if (fileError) throw new Error("Não foi possível importar este item.");
+
+  return {
+    productId,
+    slug: (product as { slug: string }).slug,
+    salePriceCents: (product as { price_cents: number }).price_cents,
+  };
+}
+
+async function readModrinthPriceCents(admin: SupabaseClient): Promise<number> {
+  const { data } = await admin
+    .from("settings")
+    .select("value")
+    .eq("key", "modrinth_product_price_cents")
+    .maybeSingle();
+  const raw = Number((data as { value?: unknown } | null)?.value);
+  return Number.isFinite(raw) && raw >= 100 ? Math.min(100_000, Math.trunc(raw)) : 990;
+}
+
+export const importModrinthProduct = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((value: unknown) => {
+    const input =
+      typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+    const slugOrId = cleanTerm(input["slugOrId"], 100);
+    const priceRaw = Number(input["salePriceCents"]);
+    if (!/^[A-Za-z0-9_-]+$/.test(slugOrId)) throw new Error("Projeto inválido.");
+    return {
+      slugOrId,
+      salePriceCents: Number.isFinite(priceRaw)
+        ? Math.min(100_000, Math.max(100, Math.trunc(priceRaw)))
+        : undefined,
+    };
+  })
+  .handler(async ({ data, context }) => {
+    await requireModrinthAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as unknown as SupabaseClient;
+
+    const rawProject = await modrinthFetch<RawProject>(
+      `/project/${encodeURIComponent(data.slugOrId)}`,
+    );
+    const project = normalizeProject(rawProject);
+    if (!project.id) throw new Error("Projeto não encontrado.");
+
+    if (!isCommercialLicense(project.license?.id)) {
+      throw new Error("A licença deste item não permite venda aqui.");
+    }
+
+    const existing = await admin
+      .from("products")
+      .select("id, slug, price_cents")
+      .eq("external_item_id", project.id)
+      .maybeSingle();
+    if (existing.data) {
+      const row = existing.data as { id: string; slug: string; price_cents: number };
+      return {
+        productId: row.id,
+        slug: row.slug,
+        salePriceCents: row.price_cents,
+        alreadyExists: true,
+      };
+    }
+
+    const version = await fetchLatestModrinthFile(project.id);
+    const file = version?.files[0];
+    if (!version || !file) throw new Error("Nenhuma versão baixável encontrada.");
+
+    const { sellerId, storeId } = await ensureAdminStore(admin, context.userId);
+    const salePriceCents = data.salePriceCents ?? (await readModrinthPriceCents(admin));
+    const created = await insertModrinthProduct(admin, {
+      sellerId,
+      storeId,
+      project,
+      file,
+      versionNumber: version.version_number,
+      salePriceCents,
+    });
+    return { ...created, alreadyExists: false };
+  });
+
+const MODRINTH_AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000;
+
+/**
+ * Automatic catalog sync: imports the most downloaded Minecraft mods
+ * (commercial licenses only) as paid products. Throttled via settings and
+ * safe to call on every marketplace view.
+ */
+export const maybeAutoSyncModrinth = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    if (!process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
+      return { skipped: true, reason: "not_configured" as const };
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as unknown as SupabaseClient;
+
+    const { data: setting } = await admin
+      .from("settings")
+      .select("value")
+      .eq("key", "modrinth_last_sync_at")
+      .maybeSingle();
+    const lastSyncRaw = asString(setting?.value);
+    const lastSyncAt = lastSyncRaw ? Date.parse(lastSyncRaw) : NaN;
+    if (Number.isFinite(lastSyncAt) && Date.now() - lastSyncAt < MODRINTH_AUTO_SYNC_INTERVAL_MS) {
+      return { skipped: true, reason: "recent" as const };
+    }
+
+    const { data: adminRole } = await admin
+      .from("user_roles")
+      .select("user_id")
+      .eq("role", "admin")
+      .limit(1)
+      .maybeSingle();
+    const adminUserId = asString((adminRole as { user_id?: unknown } | null)?.user_id);
+    if (!adminUserId) return { skipped: true, reason: "no_admin" as const };
+
+    await admin
+      .from("settings")
+      .upsert(
+        { key: "modrinth_last_sync_at", value: new Date().toISOString(), is_public: false },
+        { onConflict: "key" },
+      );
+
+    const { sellerId, storeId } = await ensureAdminStore(admin, adminUserId);
+    const salePriceCents = await readModrinthPriceCents(admin);
+
+    const params = new URLSearchParams({
+      query: "",
+      limit: "25",
+      offset: "0",
+      index: "downloads",
+      facets: JSON.stringify([["project_type:mod"]]),
+    });
+    const raw = await modrinthFetch<{
+      hits?: RawHit[];
+    }>("/search", params);
+    const hits = (Array.isArray(raw.hits) ? raw.hits : []).map(normalizeHit);
+
+    let imported = 0;
+    let skipped = 0;
+    let failed = 0;
+
+    for (const hit of hits) {
+      if (!hit.project_id) continue;
+      try {
+        const existing = await admin
+          .from("products")
+          .select("id")
+          .eq("external_item_id", hit.project_id)
+          .maybeSingle();
+        if (existing.data) {
+          skipped += 1;
+          continue;
+        }
+
+        const rawProject = await modrinthFetch<RawProject>(
+          `/project/${encodeURIComponent(hit.project_id)}`,
+        );
+        const project = normalizeProject(rawProject);
+        if (!isCommercialLicense(project.license?.id)) {
+          skipped += 1;
+          continue;
+        }
+
+        const version = await fetchLatestModrinthFile(project.id);
+        const file = version?.files[0];
+        if (!version || !file) {
+          failed += 1;
+          continue;
+        }
+
+        await insertModrinthProduct(admin, {
+          sellerId,
+          storeId,
+          project,
+          file,
+          versionNumber: version.version_number,
+          salePriceCents,
+        });
+        imported += 1;
+      } catch (error) {
+        failed += 1;
+        console.error("[modrinth] Falha ao importar item:", hit.project_id, error);
+      }
+    }
+
+    return { skipped: false, imported, skippedCount: skipped, failed };
+  } catch (error) {
+    console.error("[modrinth] Auto-sync ignorado:", error);
+    return { skipped: true, reason: "error" as const };
+  }
+});

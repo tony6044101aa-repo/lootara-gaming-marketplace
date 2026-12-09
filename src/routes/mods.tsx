@@ -834,21 +834,18 @@ function ModrinthDetail({
                   </div>
                 </div>
 
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {version.files.map((file) => (
-                    <Button
-                      key={file.id || file.url}
-                      asChild
-                      size="sm"
-                      variant={file.primary ? "default" : "outline"}
-                    >
-                      <a href={file.url} download={file.filename} target="_blank" rel="noreferrer">
-                        <Download className="mr-1.5 size-4" />
-                        {file.filename}
-                        <span className="ml-2 opacity-80">{formatBytes(file.size)}</span>
-                      </a>
-                    </Button>
-                  ))}
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button asChild size="sm">
+                    <Link to="/marketplace" search={{ search: project.title }}>
+                      <Download className="mr-1.5 size-4" />
+                      Ver no marketplace
+                    </Link>
+                  </Button>
+                  {version.files[0] && (
+                    <span className="text-[11px] text-muted-foreground">
+                      {version.files[0].filename} · {formatBytes(version.files[0].size)}
+                    </span>
+                  )}
                 </div>
                 {version.files[0]?.hashes.sha1 && (
                   <p className="mt-2 break-all text-[10px] text-muted-foreground">
