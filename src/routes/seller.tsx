@@ -43,10 +43,11 @@ import {
 } from "@/lib/catalog";
 import { db, type Product } from "@/lib/db";
 import {
-  feeCentsFor,
   formatBpsPercent,
   parseBrlInputToCents,
   PIX_PAYOUT_FEE_BPS,
+  PIX_PAYOUT_MIN_FEE_CENTS,
+  pixPayoutFeeCents,
 } from "@/lib/fees";
 import { formatBRL, formatDate, slugify } from "@/lib/format";
 import { processLogoFile } from "@/lib/image-process";
@@ -1284,7 +1285,7 @@ function PayoutSection({ userId, available }: { userId: string; available: numbe
   const [submitting, setSubmitting] = useState(false);
 
   const amountCents = parseBrlInputToCents(amount);
-  const pixFeeCents = feeCentsFor(amountCents, PIX_PAYOUT_FEE_BPS);
+  const pixFeeCents = pixPayoutFeeCents(amountCents);
   const netCents = Math.max(0, amountCents - pixFeeCents);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -1292,6 +1293,12 @@ function PayoutSection({ userId, available }: { userId: string; available: numbe
     const cents = amountCents;
     if (cents <= 0) {
       toast.error("Informe um valor válido.");
+      return;
+    }
+    if (netCents <= 0) {
+      toast.error(
+        `O valor mínimo para saque com taxa Pix é ${formatBRL(PIX_PAYOUT_MIN_FEE_CENTS + 1)}.`,
+      );
       return;
     }
     setSubmitting(true);
@@ -1332,12 +1339,17 @@ function PayoutSection({ userId, available }: { userId: string; available: numbe
       </label>
       {amountCents > 0 && (
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-          Taxa Pix ({formatBpsPercent(PIX_PAYOUT_FEE_BPS)}):{" "}
+          Taxa Pix ({formatBpsPercent(PIX_PAYOUT_FEE_BPS)}, mínimo{" "}
+          {formatBRL(PIX_PAYOUT_MIN_FEE_CENTS)}):{" "}
           <span className="font-semibold text-foreground">{formatBRL(pixFeeCents)}</span> · Você
           recebe: <span className="font-semibold text-primary">{formatBRL(netCents)}</span>
         </p>
       )}
-      <Button type="submit" className="mt-4 w-full" disabled={submitting || available <= 0}>
+      <Button
+        type="submit"
+        className="mt-4 w-full"
+        disabled={submitting || available <= 0 || (amountCents > 0 && netCents <= 0)}
+      >
         {submitting ? (
           <Loader2 className="size-4 animate-spin" />
         ) : (

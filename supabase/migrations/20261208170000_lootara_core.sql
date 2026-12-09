@@ -1316,6 +1316,8 @@ declare
   v_payout_id uuid := gen_random_uuid();
   v_fee_bps integer := 0;
   v_setting_bps integer;
+  v_min_fee integer := 0;
+  v_setting_min_fee integer;
   v_fee integer := 0;
   v_net integer := 0;
 begin
@@ -1331,9 +1333,16 @@ begin
     from public.settings
     where key = 'pix_payout_fee_bps';
     v_fee_bps := greatest(0, least(coalesce(v_setting_bps, 299), 5000));
+
+    -- Minimum fee per Pix payout (default R$ 1,00).
+    select coalesce(nullif(value #>> '{}', '')::integer, 100) into v_setting_min_fee
+    from public.settings
+    where key = 'pix_payout_min_fee_cents';
+    v_min_fee := greatest(0, coalesce(v_setting_min_fee, 100));
   end if;
 
   v_fee := round(p_amount_cents * v_fee_bps / 10000.0)::integer;
+  v_fee := greatest(v_fee, least(v_min_fee, p_amount_cents));
   v_net := p_amount_cents - v_fee;
 
   if v_net <= 0 then
@@ -2240,6 +2249,7 @@ values
   ('site_slogan', '"YOUR GAMING UNIVERSE."'::jsonb, true),
   ('platform_commission_bps', '500'::jsonb, true),
   ('pix_payout_fee_bps', '299'::jsonb, true),
+  ('pix_payout_min_fee_cents', '100'::jsonb, true),
   ('modrinth_product_price_cents', '990'::jsonb, true),
   ('topix_markup_percent', '20'::jsonb, true),
   ('currency', '"BRL"'::jsonb, true),

@@ -17,10 +17,11 @@ import { useAuth } from "@/lib/auth";
 import { fetchSellerDashboard } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import {
-  feeCentsFor,
   formatBpsPercent,
   parseBrlInputToCents,
   PIX_PAYOUT_FEE_BPS,
+  PIX_PAYOUT_MIN_FEE_CENTS,
+  pixPayoutFeeCents,
 } from "@/lib/fees";
 import { formatBRL, formatDate } from "@/lib/format";
 
@@ -42,13 +43,16 @@ function WithdrawalsPage() {
   });
 
   const amountCents = parseBrlInputToCents(amount);
-  const payoutFeeCents = method === "pix" ? feeCentsFor(amountCents, PIX_PAYOUT_FEE_BPS) : 0;
+  const payoutFeeCents = method === "pix" ? pixPayoutFeeCents(amountCents) : 0;
   const netCents = Math.max(0, amountCents - payoutFeeCents);
 
   const requestPayout = useMutation({
     mutationFn: async () => {
       const cents = amountCents;
       if (cents <= 0) throw new Error("Informe um valor válido.");
+      if (netCents <= 0) {
+        throw new Error("amount_below_minimum");
+      }
       const { error } = await db.rpc("request_payout", { p_amount_cents: cents, p_method: method });
       if (error) throw new Error(error.message);
       return { cents, fee: payoutFeeCents, net: netCents, method };
@@ -65,7 +69,9 @@ function WithdrawalsPage() {
     onError: (error) => {
       const message = error.message.includes("insufficient_balance")
         ? "Saldo insuficiente para este saque."
-        : "Não foi possível solicitar o saque no momento. Tente novamente em instantes.";
+        : error.message.includes("amount_below_minimum")
+          ? `O valor mínimo para saque com taxa Pix é ${formatBRL(PIX_PAYOUT_MIN_FEE_CENTS + 1)}.`
+          : "Não foi possível solicitar o saque no momento. Tente novamente em instantes.";
       toast.error(message);
     },
   });
@@ -155,7 +161,8 @@ function WithdrawalsPage() {
           </label>
           {amountCents > 0 && method === "pix" && (
             <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-              Taxa Pix ({formatBpsPercent(PIX_PAYOUT_FEE_BPS)}):{" "}
+              Taxa Pix ({formatBpsPercent(PIX_PAYOUT_FEE_BPS)}, mínimo{" "}
+              {formatBRL(PIX_PAYOUT_MIN_FEE_CENTS)}):{" "}
               <span className="font-semibold text-foreground">{formatBRL(payoutFeeCents)}</span> ·
               Você recebe: <span className="font-semibold text-primary">{formatBRL(netCents)}</span>
             </p>
@@ -163,7 +170,9 @@ function WithdrawalsPage() {
           <Button
             type="submit"
             className="mt-4 w-full"
-            disabled={requestPayout.isPending || available <= 0}
+            disabled={
+              requestPayout.isPending || available <= 0 || (amountCents > 0 && netCents <= 0)
+            }
           >
             {requestPayout.isPending ? (
               <Loader2 className="size-4 animate-spin" />
