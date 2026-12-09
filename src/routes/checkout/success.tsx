@@ -135,6 +135,9 @@ function CheckoutSuccessPage() {
 
   const delivered = order.status === "delivered";
   const waiting = ["pending", "paid", "processing"].includes(order.status);
+  const awaitingSeller = (order.order_items ?? []).some(
+    (item) => item.delivery_status === "awaiting_seller",
+  );
   const waitingTooLong = waiting && Date.now() - new Date(order.created_at).getTime() > 120_000;
   const orderItemIds = new Set((order.order_items ?? []).map((item) => item.id));
   const downloadsForOrder = (
@@ -182,13 +185,17 @@ function CheckoutSuccessPage() {
           {delivered
             ? "Pedido entregue!"
             : waiting
-              ? "Aguardando confirmação do pagamento"
+              ? awaitingSeller
+                ? "Pagamento confirmado — aguardando o vendedor"
+                : "Aguardando confirmação do pagamento"
               : "Pedido atualizado"}
         </h1>
         <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
           {delivered
-            ? "Pagamento confirmado e produto liberado automaticamente. Seu acesso já está disponível abaixo e na biblioteca."
-            : "Estamos aguardando a confirmação do pagamento. Esta página atualiza sozinha assim que ele for concluído."}
+            ? "Pagamento confirmado e produto liberado. Seu acesso já está disponível abaixo e na biblioteca."
+            : awaitingSeller
+              ? "Seu pagamento já foi confirmado. Assim que o vendedor liberar a entrega, o produto aparece aqui e na sua biblioteca."
+              : "Estamos aguardando a confirmação do pagamento. Esta página atualiza sozinha assim que ele for concluído."}
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
           <span className="font-mono">{order.order_number}</span>

@@ -152,6 +152,7 @@ const STATUS_LABELS: Record<string, string> = {
   paid: "Pago",
   processing: "Processando",
   delivered: "Entregue",
+  awaiting_seller: "Aguardando vendedor",
   cancelled: "Cancelado",
   refunded: "Reembolsado",
   failed: "Falhou",

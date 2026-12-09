@@ -398,6 +398,7 @@ function SellerProductForm({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [type, setType] = useState<(typeof PRODUCT_TYPES)[number]["value"]>("mod");
+  const [deliveryMode, setDeliveryMode] = useState<"automatic" | "semi" | "manual">("automatic");
   const [categoryId, setCategoryId] = useState("");
   const [platformId, setPlatformId] = useState("");
   const [price, setPrice] = useState("");
@@ -475,6 +476,7 @@ function SellerProductForm({
           description: description.trim() || null,
           thumbnail_url: imageUrl,
           price_cents: priceCents,
+          delivery_mode: deliveryMode,
           compare_at_cents: compareCents,
           currency: "BRL",
           version: version.trim() || null,
@@ -539,6 +541,7 @@ function SellerProductForm({
       setTags("");
       setVersion("");
       setStock("");
+      setDeliveryMode("automatic");
       setRequirements("");
       setKeys("");
       setFiles([]);
@@ -676,6 +679,28 @@ function SellerProductForm({
                 placeholder="Deixe vazio para ilimitado"
                 className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary/60"
               />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="mb-1 block text-xs text-muted-foreground">Modo de entrega *</span>
+              <select
+                value={deliveryMode}
+                onChange={(event) =>
+                  setDeliveryMode(event.target.value as "automatic" | "semi" | "manual")
+                }
+                className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary/60"
+              >
+                <option value="automatic">Automática — libera logo após o pagamento</option>
+                <option value="semi">Semi-automática — libera quando você confirmar</option>
+                <option value="manual">Manual — você entrega informando as chaves</option>
+              </select>
+              <span className="mt-1 block text-[11px] text-muted-foreground">
+                {deliveryMode === "automatic" &&
+                  "O comprador recebe o arquivo/chave automaticamente assim que o pagamento é confirmado."}
+                {deliveryMode === "semi" &&
+                  "O pagamento é confirmado primeiro; o produto só é liberado quando você clicar em liberar a entrega."}
+                {deliveryMode === "manual" &&
+                  "O produto só é entregue quando você confirmar e, se usar chaves, informá-las na confirmação."}
+              </span>
             </label>
           </div>
 
@@ -889,6 +914,10 @@ function SellerProductRow({
 }
 
 function SalesSection({ sellerId, userId }: { sellerId: string; userId: string }) {
+  const queryClient = useQueryClient();
+  const [confirmKeys, setConfirmKeys] = useState<Record<string, string>>({});
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+
   const salesQuery = useQuery({
     queryKey: ["seller", "sales", sellerId],
     queryFn: () => fetchSellerSales(sellerId),
@@ -902,9 +931,26 @@ function SalesSection({ sellerId, userId }: { sellerId: string; userId: string }
     total_cents: number;
     seller_amount_cents: number;
     delivery_status: string;
+    delivery_mode?: string | null;
     created_at: string;
     orders?: { order_number: string; status: string; created_at: string } | null;
   }[];
+
+  async function confirmDelivery(saleId: string) {
+    setConfirmingId(saleId);
+    const { error } = await db.rpc("seller_confirm_delivery", {
+      p_order_item_id: saleId,
+      p_keys: confirmKeys[saleId]?.trim() || null,
+    });
+    setConfirmingId(null);
+    if (error) {
+      toast.error("Não foi possível liberar a entrega no momento. Tente novamente em instantes.");
+      return;
+    }
+    toast.success("Entrega liberada para o comprador");
+    await queryClient.invalidateQueries({ queryKey: ["seller", "sales", sellerId] });
+    await queryClient.invalidateQueries({ queryKey: ["seller", "dashboard", userId] });
+  }
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5">
@@ -916,25 +962,65 @@ function SalesSection({ sellerId, userId }: { sellerId: string; userId: string }
         <p className="mt-4 text-sm text-muted-foreground">Nenhuma venda registrada ainda.</p>
       ) : (
         <ul className="mt-4 divide-y divide-border">
-          {sales.slice(0, 8).map((sale) => (
-            <li key={sale.id} className="flex items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{sale.product_name}</p>
-                <p className="text-[11px] text-muted-foreground">
-                  {sale.orders?.order_number ?? "—"} · {formatDate(sale.created_at)} · qtd.{" "}
-                  {sale.quantity}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm font-semibold text-primary">
-                  {formatBRL(sale.seller_amount_cents)}
-                </p>
-                <p className="text-[10px] text-muted-foreground">
-                  bruto {formatBRL(sale.total_cents)}
-                </p>
-              </div>
-            </li>
-          ))}
+          {sales.slice(0, 8).map((sale) => {
+            const awaiting = sale.delivery_status === "awaiting_seller";
+            return (
+              <li key={sale.id} className="py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{sale.product_name}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {sale.orders?.order_number ?? "—"} · {formatDate(sale.created_at)} · qtd.{" "}
+                      {sale.quantity}
+                      {sale.delivery_mode === "manual"
+                        ? " · entrega manual"
+                        : sale.delivery_mode === "semi"
+                          ? " · entrega semi-automática"
+                          : " · entrega automática"}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-semibold text-primary">
+                      {formatBRL(sale.seller_amount_cents)}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">
+                      bruto {formatBRL(sale.total_cents)}
+                    </p>
+                  </div>
+                </div>
+
+                {awaiting && (
+                  <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3">
+                    <p className="text-xs font-semibold text-amber-100">
+                      Pagamento confirmado — aguardando sua entrega
+                    </p>
+                    <textarea
+                      rows={2}
+                      value={confirmKeys[sale.id] ?? ""}
+                      onChange={(event) =>
+                        setConfirmKeys((current) => ({ ...current, [sale.id]: event.target.value }))
+                      }
+                      placeholder="Chaves desta entrega (uma por linha, opcional)"
+                      className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs outline-none focus:border-primary/60"
+                    />
+                    <Button
+                      size="sm"
+                      className="mt-2 w-full"
+                      onClick={() => confirmDelivery(sale.id)}
+                      disabled={confirmingId === sale.id}
+                    >
+                      {confirmingId === sale.id ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="size-3.5" />
+                      )}
+                      Liberar entrega
+                    </Button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       <p className="mt-3 text-[11px] text-muted-foreground">

@@ -25,6 +25,7 @@ export type Product = {
   gallery: string[] | null;
   video_url: string | null;
   price_cents: number;
+  delivery_mode?: string | null;
   compare_at_cents: number | null;
   currency: string;
   is_featured: boolean;
@@ -107,6 +108,7 @@ export type OrderItem = {
   total_cents: number;
   seller_amount_cents: number;
   delivery_status: string;
+  delivery_mode?: string | null;
 };
 
 export type Download = {

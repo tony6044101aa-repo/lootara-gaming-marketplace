@@ -156,6 +156,13 @@ function ProductPage() {
   }
 
   const isFree = product.price_cents === 0;
+  const deliveryMode = product.delivery_mode ?? "automatic";
+  const deliveryHint =
+    deliveryMode === "manual"
+      ? "Pagamento seguro. Entrega realizada pelo vendedor após a compra."
+      : deliveryMode === "semi"
+        ? "Pagamento seguro. Liberação após o vendedor confirmar o envio."
+        : "Pagamento seguro. Liberação automática após a confirmação.";
   const discount = discountPercent(product.price_cents, product.compare_at_cents);
   const gallery = Array.isArray(product.gallery) ? product.gallery.filter(Boolean) : [];
   const requirements =
@@ -337,9 +344,7 @@ function ProductPage() {
                 {isFree ? "Grátis" : formatBRL(product.price_cents)}
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {isFree
-                  ? "Download liberado após o pedido."
-                  : "Pagamento seguro via Stripe. Entrega automática."}
+                {isFree ? "Download liberado após o pedido." : deliveryHint}
               </p>
             </div>
 
@@ -403,8 +408,12 @@ function ProductPage() {
 
             <ul className="mt-5 space-y-2 text-xs text-muted-foreground">
               <li className="flex items-center gap-2">
-                <Zap className="size-3.5 text-primary" /> Liberação automática após confirmação do
-                pagamento
+                <Zap className="size-3.5 text-primary" />{" "}
+                {deliveryMode === "manual"
+                  ? "Entrega realizada pelo vendedor após a compra"
+                  : deliveryMode === "semi"
+                    ? "Liberação após o vendedor confirmar o envio"
+                    : "Liberação automática após confirmação do pagamento"}
               </li>
               <li className="flex items-center gap-2">
                 <ShieldCheck className="size-3.5 text-primary" /> Compra protegida e links assinados

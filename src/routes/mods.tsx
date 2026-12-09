@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Blocks,
@@ -732,6 +732,9 @@ function ModrinthDetail({
             <a href={externalUrl} target="_blank" rel="noreferrer">
               Ver projeto <ExternalLink className="ml-1.5 size-4" />
             </a>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/seller">Publicar na LOOTARA</Link>
           </Button>
           {project.source_url && (
             <Button asChild size="sm" variant="outline">
