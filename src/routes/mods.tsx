@@ -757,13 +757,6 @@ function ModrinthDetail({
               </a>
             </Button>
           )}
-          {project.discord_url && (
-            <Button asChild size="sm" variant="outline">
-              <a href={project.discord_url} target="_blank" rel="noreferrer">
-                Discord
-              </a>
-            </Button>
-          )}
         </div>
 
         {project.body && (

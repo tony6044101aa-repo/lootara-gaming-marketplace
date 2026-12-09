@@ -80,8 +80,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
-    // Each content route still sets its own title/description. Never add og:image or
-    // twitter:image here: every page without its own would inherit the root's preview image.
+    // Each content route still sets its own title/description. Never add og:image
+    // here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
@@ -107,13 +107,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "LOOTARA" },
       { property: "og:locale", content: "pt_BR" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "LOOTARA — Your Gaming Universe" },
-      {
-        name: "twitter:description",
-        content:
-          "Marketplace gamer premium: mods, games, gift cards, recargas e conteúdos digitais.",
-      },
     ],
     links: [
       {

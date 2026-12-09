@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { Github, Instagram, MessageCircle } from "lucide-react";
 
 import { LootaraLogo } from "@/components/brand/logo";
 
@@ -49,35 +48,6 @@ export function SiteFooter() {
           <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
             Mods, games, itens digitais e tudo o que gamers precisam em um só universo.
           </p>
-          <div className="mt-5 flex items-center justify-center gap-2 lg:justify-start">
-            <a
-              href="https://github.com/tony6044101aa-repo"
-              target="_blank"
-              rel="noreferrer"
-              className="grid size-9 place-items-center rounded-lg border border-border text-muted-foreground transition hover:border-primary/60 hover:text-foreground"
-              aria-label="GitHub"
-            >
-              <Github className="size-4" />
-            </a>
-            <a
-              href="https://instagram.com"
-              target="_blank"
-              rel="noreferrer"
-              className="grid size-9 place-items-center rounded-lg border border-border text-muted-foreground transition hover:border-primary/60 hover:text-foreground"
-              aria-label="Instagram"
-            >
-              <Instagram className="size-4" />
-            </a>
-            <a
-              href="https://discord.com"
-              target="_blank"
-              rel="noreferrer"
-              className="grid size-9 place-items-center rounded-lg border border-border text-muted-foreground transition hover:border-primary/60 hover:text-foreground"
-              aria-label="Discord"
-            >
-              <MessageCircle className="size-4" />
-            </a>
-          </div>
         </div>
 
         {COLUMNS.map((column) => (
