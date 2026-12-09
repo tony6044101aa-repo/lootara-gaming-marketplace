@@ -13,6 +13,7 @@ import {
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { RobuxRequirementsNotice } from "@/components/shared/robux-requirements";
 import { EmptyState, LoadingBlock, PageHeader, StatusBadge } from "@/components/shared/ui-bits";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
@@ -390,6 +391,7 @@ function CheckoutPage() {
                   />
                 </label>
               </div>
+              {hasTopix && <RobuxRequirementsNotice className="mt-3" />}
             </div>
           )}
 

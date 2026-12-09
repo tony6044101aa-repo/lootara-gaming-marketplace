@@ -20,6 +20,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { ProductCard } from "@/components/shared/product-card";
+import { RobuxRequirementsNotice } from "@/components/shared/robux-requirements";
 import { DbError, EmptyState, LoadingBlock, StatusBadge } from "@/components/shared/ui-bits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -371,6 +372,8 @@ function ProductPage() {
                 sua senha.
               </p>
             )}
+
+            {product.external_source === "topix" && <RobuxRequirementsNotice className="mt-3" />}
 
             <div className="mt-4 flex flex-col items-stretch gap-2 min-[480px]:flex-row min-[480px]:items-center">
               <div className="mx-auto flex shrink-0 items-center rounded-xl border border-border min-[480px]:mx-0">
