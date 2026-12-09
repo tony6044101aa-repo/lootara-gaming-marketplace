@@ -43,6 +43,7 @@ import {
   Sun,
   Trees,
   Trophy,
+  Users,
   Wrench,
   Zap,
   type LucideIcon,
@@ -118,6 +119,7 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   Clapperboard,
   Glasses,
   Smartphone,
+  Users,
 };
 
 function HomePage() {

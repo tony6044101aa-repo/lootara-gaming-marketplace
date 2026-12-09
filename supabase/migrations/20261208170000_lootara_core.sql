@@ -2166,7 +2166,8 @@ values
   ('Filmes e Animação', 'filmes-e-animacao', 'digital', 'Clapperboard', 510),
   ('VR e Realidade Virtual', 'vr-e-realidade-virtual', 'game', 'Glasses', 520),
   ('Mobile Games', 'mobile-games', 'game', 'Smartphone', 530),
-  ('Jogos Retrô', 'jogos-retro', 'game', 'Gamepad2', 540)
+  ('Jogos Retrô', 'jogos-retro', 'game', 'Gamepad2', 540),
+  ('Seguidores', 'seguidores', 'digital', 'Users', 550)
 on conflict (slug) do nothing;
 
 insert into public.game_platforms (name, slug)

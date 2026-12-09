@@ -996,6 +996,130 @@ async function syncLegasCombos(admin: SupabaseClient, userId: string) {
   return { imported, skipped, failed };
 }
 
+type LegasSmmOption = {
+  id?: unknown;
+  name?: unknown;
+  description?: unknown;
+  min?: unknown;
+  max?: unknown;
+  presets?: unknown;
+  unit1000?: unknown;
+  minPrice?: unknown;
+  platform?: unknown;
+  platformName?: unknown;
+  kind?: unknown;
+  kindName?: unknown;
+  target?: unknown;
+};
+
+async function syncLegasSmm(admin: SupabaseClient, userId: string) {
+  const payload = await legasFetch<Record<string, unknown>>(
+    "/api/smm/products".replace("/api", ""),
+  );
+  const groups = Array.isArray(payload["groups"]) ? payload["groups"] : [];
+  if (groups.length === 0) return { imported: 0, skipped: 0, failed: 0 };
+
+  const { sellerId, storeId } = await ensureAdminStore(admin, userId);
+  const category = (
+    await admin.from("product_categories").select("id").eq("slug", "seguidores").maybeSingle()
+  ).data as { id: string } | null;
+
+  const markupPercent = 20;
+  let imported = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  for (const rawGroup of groups) {
+    const group = asRecord(rawGroup);
+    const recommended = asRecord(group["recommended"]);
+    const optionId = asString(recommended["id"]);
+    if (!optionId) continue;
+
+    const platformName = asString(recommended["platformName"] ?? group["platformName"]);
+    const kindName = asString(recommended["kindName"] ?? group["kindName"]);
+    const optionName = asString(recommended["name"]);
+    const minQty = Number(recommended["min"]) || 0;
+    const unit1000 = Number(recommended["unit1000"]) || 0;
+    const minPrice = Number(recommended["minPrice"]) || 0;
+    const presets = (Array.isArray(recommended["presets"]) ? recommended["presets"] : [])
+      .map((value) => Number(value))
+      .filter((quantity) => Number.isFinite(quantity) && quantity >= minQty && quantity <= 100_000)
+      .slice(0, 3);
+
+    for (const quantity of presets) {
+      const externalItemId = `smm:${optionId}:${quantity}`;
+      try {
+        const { data: existing } = await admin
+          .from("products")
+          .select("id")
+          .eq("external_item_id", externalItemId)
+          .maybeSingle();
+        if (existing) {
+          skipped += 1;
+          continue;
+        }
+
+        const basePriceCents = Math.max(
+          Math.round((unit1000 * quantity * 100) / 1000),
+          Math.round(minPrice * 100),
+        );
+        if (basePriceCents <= 0) {
+          failed += 1;
+          continue;
+        }
+        const salePriceCents = Math.round(basePriceCents * (1 + markupPercent / 100));
+        const qtyLabel = new Intl.NumberFormat("pt-BR").format(quantity);
+        const name = `${platformName} ${kindName} — ${qtyLabel}`.slice(0, 120);
+
+        const { error: insertError } = await admin.from("products").insert({
+          seller_id: sellerId,
+          store_id: storeId,
+          category_id: category?.id ?? null,
+          platform_id: null,
+          type: "digital",
+          status: "active",
+          name,
+          slug: `${slugify(name)}-${optionId.slice(0, 6).toLowerCase()}-${quantity}`.slice(0, 120),
+          short_description: `${optionName} · ${qtyLabel} unidades`.slice(0, 300),
+          description: asString(recommended["description"]) || null,
+          thumbnail_url: null,
+          price_cents: salePriceCents,
+          delivery_mode: "manual",
+          external_source: "legas",
+          external_game: "smm",
+          external_item_id: externalItemId,
+          external_base_price_cents: basePriceCents,
+          currency: "BRL",
+          stock_quantity: null,
+          tags: [
+            asString(recommended["platform"]),
+            asString(recommended["kind"]),
+            "seguidores",
+          ].filter(Boolean),
+          metadata: {
+            supplier: "legas-smm",
+            optionId,
+            platform: asString(recommended["platform"]),
+            kind: asString(recommended["kind"]),
+            target: asString(recommended["target"]),
+            quantity,
+            markupPercent,
+            basePriceCents,
+          },
+          published_at: new Date().toISOString(),
+        });
+        if (insertError) throw insertError;
+        imported += 1;
+      } catch (error) {
+        failed += 1;
+        console.error("[legas] Falha ao importar item de seguidores:", externalItemId, error);
+      }
+    }
+  }
+
+  return { imported, skipped, failed };
+}
+
 const AUTO_SYNC_GAMES = [
   "steam",
   "valorant",
@@ -1096,6 +1220,16 @@ export const maybeAutoSyncLegas = createServerFn({ method: "GET" }).handler(asyn
     } catch (error) {
       failed += 1;
       console.error("[legas] Falha na sincronização de combos:", error);
+    }
+
+    try {
+      const smmResult = await syncLegasSmm(admin, adminUserId);
+      imported += smmResult.imported;
+      skipped += smmResult.skipped;
+      failed += smmResult.failed;
+    } catch (error) {
+      failed += 1;
+      console.error("[legas] Falha na sincronização de seguidores:", error);
     }
 
     return { skipped: false, imported, skippedCount: skipped, failed };

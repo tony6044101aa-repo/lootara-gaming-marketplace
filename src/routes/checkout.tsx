@@ -66,6 +66,7 @@ function CheckoutPage() {
   const [playerId, setPlayerId] = useState("");
   const [server, setServer] = useState("");
   const [region, setRegion] = useState("");
+  const [smmLink, setSmmLink] = useState("");
 
   const resumeQuery = useQuery({
     queryKey: ["checkout-order", orderId],
@@ -73,6 +74,22 @@ function CheckoutPage() {
     enabled: Boolean(orderId && user),
     retry: false,
   });
+
+  const cartProductIds = cart.items.map((item) => item.productId);
+  const externalGamesQuery = useQuery({
+    queryKey: ["checkout-external-games", cartProductIds.join(",")],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("products")
+        .select("id, external_game")
+        .in("id", cartProductIds);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as { id: string; external_game: string | null }[];
+    },
+    enabled: cart.hydrated && cartProductIds.length > 0,
+    retry: false,
+  });
+  const hasSmm = (externalGamesQuery.data ?? []).some((row) => row.external_game === "smm");
 
   const hasTopup = cart.items.some((item) => item.type === "topup");
   const displayedOrder =
@@ -107,6 +124,10 @@ function CheckoutPage() {
       );
       return;
     }
+    if (hasSmm && !smmLink.trim()) {
+      setError("Informe o link do perfil ou da publicação para concluir a compra.");
+      return;
+    }
 
     setError(null);
     setSubmitting(true);
@@ -116,9 +137,12 @@ function CheckoutPage() {
           product_id: item.productId,
           quantity: item.quantity,
         })),
-        p_metadata: hasTopup
-          ? { player_id: playerId.trim(), server: server.trim(), region: region.trim() || null }
-          : {},
+        p_metadata: {
+          ...(hasTopup
+            ? { player_id: playerId.trim(), server: server.trim(), region: region.trim() || null }
+            : {}),
+          ...(hasSmm ? { link: smmLink.trim() } : {}),
+        },
       });
 
       if (orderError) throw new Error(orderError.message);
@@ -339,6 +363,25 @@ function CheckoutPage() {
                   />
                 </label>
               </div>
+            </div>
+          )}
+
+          {hasSmm && (
+            <div className="rounded-2xl border border-border bg-card p-5">
+              <h2 className="font-display text-lg font-semibold">Destino da entrega</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Informe o link público do perfil ou da publicação. Nunca pedimos sua senha.
+              </p>
+              <label className="mt-4 block">
+                <span className="mb-1 block text-xs text-muted-foreground">Link *</span>
+                <input
+                  required
+                  value={smmLink}
+                  onChange={(event) => setSmmLink(event.target.value)}
+                  placeholder="https://instagram.com/seuusuario"
+                  className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary/60"
+                />
+              </label>
             </div>
           )}
 
