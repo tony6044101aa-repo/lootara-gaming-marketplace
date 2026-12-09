@@ -3,6 +3,8 @@
  * The API key must never reach the browser.
  */
 
+import { request as httpsRequest } from "node:https";
+
 const TOPIX_BASE = "https://api.topix.one";
 
 export class TopixApiError extends Error {
@@ -84,26 +86,62 @@ function topixOrigin(): string {
   return "lootarastore.onrender.com";
 }
 
+type TopixHttpResult = { status: number; ok: boolean; data: Record<string, unknown> };
+
+function topixRequest(path: string, body: string): Promise<TopixHttpResult> {
+  return new Promise((resolve, reject) => {
+    // node:https instead of fetch on purpose: Node's fetch adds browser-like
+    // headers (sec-fetch-mode, accept-language, user-agent), and the supplier
+    // refuses anything that looks like a browser request.
+    const request = httpsRequest(
+      `${TOPIX_BASE}${path}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: topixOrigin(),
+          "Content-Length": Buffer.byteLength(body),
+        },
+      },
+      (response) => {
+        let raw = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => {
+          raw += chunk;
+        });
+        response.on("end", () => {
+          let data: Record<string, unknown> = {};
+          if (raw) {
+            try {
+              data = JSON.parse(raw) as Record<string, unknown>;
+            } catch {
+              data = { raw };
+            }
+          }
+          const status = response.statusCode ?? 0;
+          resolve({ status, ok: status >= 200 && status < 300, data });
+        });
+      },
+    );
+    request.on("error", reject);
+    request.write(body);
+    request.end();
+  });
+}
+
 export async function topixPost<T>(path: string, payload: Record<string, unknown>): Promise<T> {
   const apiKey = process.env["TOPIX_API_KEY"];
   if (!apiKey) throw new Error("Fornecedor de recargas não configurado no servidor.");
 
-  let response: Response;
+  let response: TopixHttpResult;
   try {
-    response = await fetch(`${TOPIX_BASE}${path}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: topixOrigin(),
-      },
-      body: JSON.stringify({ ...payload, api_key: apiKey }),
-    });
+    response = await topixRequest(path, JSON.stringify({ ...payload, api_key: apiKey }));
   } catch (error) {
     console.error("[topix] Falha de rede:", error);
     throw new Error("Não foi possível contatar o fornecedor no momento.");
   }
 
-  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  const data = response.data;
   const code = String(data["code"] ?? response.status);
   const status = String(data["status"] ?? "");
   if (!response.ok || code === "402" || code === "403" || status === "error") {
